@@ -67,7 +67,7 @@ def build():
     zones = q("""select zone_name, sum(labour_hours) / any_value(area_m2) * 100, sum(litres) / any_value(area_m2)
                  from mart_zone_month group by 1""")
     plants = "sum(plants_bought + nursery_plants_used)"
-    added_zone = q(f"select zone_name, {plants} from fct_findings join dim_beds using (bed_id) where action = 'add' group by 1")
+    added_zone = q(f"select dim_beds.zone_name, {plants} from fct_findings join dim_beds using (bed_id) where action = 'add' group by 1")
     added_cover = q(f"select cover, {plants} from fct_findings join dim_beds using (bed_id) where action = 'add' group by 1")
     rain = q("""select cover, 100.0 * count(*) filter (rain_covered_need) / count(rain_covered_need),
                        count(*) filter (rain_covered_need), count(rain_covered_need)

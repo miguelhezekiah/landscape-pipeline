@@ -40,6 +40,7 @@ RECORDS_DIR = MAP_DIR / "made-up" if MY_MAP and RECORDS_MADE_UP else MAP_DIR
 
 LAKE = ROOT / "data" / "lake" / SITE  # raw copies, unless they are kept in the cloud (see store.py)
 DB_PATH = ROOT / ("my-landscape.duckdb" if MY_MAP else "landscape.duckdb")
+WAREHOUSE = ROOT / "data" / "warehouse" / SITE  # the two large tables, as partitioned Parquet
 DBT_DIR = ROOT / "dbt"
 DAGSTER_DIR = ROOT / ".dagster" / SITE  # run history
 PAGE = ROOT / ("my-landscape.html" if MY_MAP else "landscape.html")

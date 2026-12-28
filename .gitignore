@@ -9,6 +9,7 @@ dbt/dbt_packages/
 dbt/.user.yml
 data/real/
 data/lake/
+data/warehouse/
 data/sample/*.csv
 .dagster/
 landscape.html

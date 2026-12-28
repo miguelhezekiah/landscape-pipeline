@@ -1,3 +1,8 @@
+{{ config(
+    materialized='external',
+    location=env_var('WAREHOUSE_DIR', '../data/warehouse/sample') ~ '/fct_findings',
+    options={'partition_by': 'month', 'overwrite': true}
+) }}
 -- One row per finding: what was seen, how urgent, what was done, and whether the bed needed work again.
 with as_of as (
     select greatest(
@@ -6,6 +11,8 @@ with as_of as (
     ) as last_record_at
 )
 select
+    strftime(f.found_at, '%Y-%m') as month,
+    b.zone_name,
     f.finding_id,
     f.bed_id,
     f.to_bed_id,
@@ -34,4 +41,5 @@ select
 from {{ ref('stg_findings') }} f
 cross join as_of a
 left join {{ ref('stg_reports') }} r using (finding_id)
-left join {{ ref('stg_beds') }} b on b.bed_id = f.bed_id
+left join {{ ref('dim_beds') }} b on b.bed_id = f.bed_id
+order by b.zone_name, f.found_at

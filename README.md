@@ -52,6 +52,7 @@ treats each table as something to keep up to date day by day, understands dbt, a
   transaction. Nothing is counted twice.
 - **Catches up.** Every 15 minutes it looks for finished days that are missing, so a computer that was asleep only
   delays them. All missing days go in one run.
+- **A failed test changes nothing people see.** The page is only rebuilt after every test passes.
 - **The lake is the memory.** It keeps records exactly as they arrived, and decides which days are missing. A computer
   that starts empty fills its warehouse from the lake and only collects what is new.
 - **Late weather.** The newest days are often empty at Open-Meteo, so each run asks again for the week before it.
@@ -63,6 +64,16 @@ treats each table as something to keep up to date day by day, understands dbt, a
 | `fct_waterings` | watering | Had rain already covered the need? |
 | `mart_zone_month` | zone and month | Labour, water, plants and cost against budget |
 | `mart_nursery_daily` | day | How many polybags are in stock? |
+
+**Layout.** The two tables that grow every day, `fct_findings` and `fct_waterings`, are stored as Parquet in
+`data/warehouse`, with one folder per month and the rows sorted by zone. Most questions are about one month or one
+zone, so DuckDB skips the other months' files, and inside a file it uses each block's lowest and highest zone to skip
+rows. Months rather than days, because a day has only about ten rows and would make hundreds of tiny files. The other
+tables stay small, so they aren't split. To see it working, run this in DuckDB and look for `Scanning Files`:
+
+    explain analyze select sum(litres) from fct_waterings where month = '2026-12';
+
+With today's few hundred rows the gain is too small to notice. It matters once there are years of records.
 
 **Rain rule.** A watering counts as covered when rain over the 3 days before it was at least as much as the
 plants used: evapotranspiration × a water factor. The factors in `dbt/seeds/plant_types.csv` are starting

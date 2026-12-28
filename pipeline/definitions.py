@@ -12,10 +12,11 @@ import dagster as dg
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
 from . import lake, load, page, sample, site_map, weather
-from .config import DAGSTER_DIR, DB_PATH, DBT_DIR, FIRST_DAY, MAP_FILE, MY_MAP, RECORDS_DIR, RECORDS_MADE_UP, TIMEZONE, Offline, Stop
+from .config import DAGSTER_DIR, DB_PATH, DBT_DIR, FIRST_DAY, MAP_FILE, MY_MAP, RECORDS_DIR, RECORDS_MADE_UP, TIMEZONE, WAREHOUSE, Offline, Stop
 
 warnings.filterwarnings("ignore", category=dg.BetaWarning)
-os.environ["DUCKDB_PATH"], os.environ["DBT_PROFILES_DIR"] = str(DB_PATH), str(DBT_DIR)
+os.environ.update(DUCKDB_PATH=str(DB_PATH), DBT_PROFILES_DIR=str(DBT_DIR), WAREHOUSE_DIR=str(WAREHOUSE))
+WAREHOUSE.mkdir(parents=True, exist_ok=True)
 
 DAILY = dg.DailyPartitionsDefinition(start_date=FIRST_DAY.isoformat(), timezone=TIMEZONE)
 # Several days are done in one run, because DuckDB lets only one process write at a time.
