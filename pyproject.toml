@@ -1,0 +1,16 @@
+[project]
+name = "landscape-pipeline"
+version = "0.1.0"
+description = "Daily landscape evaluations to a tested DuckDB model and dashboard"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "duckdb==2.0.1",
+    "dbt-duckdb==1.12.0",
+    "dagster==1.13.35",
+    "dagster-webserver==1.13.35",
+    "dagster-dbt==0.29.35",
+    "boto3==1.45.8",
+]
+
+[tool.dagster]
+module_name = "pipeline.definitions"

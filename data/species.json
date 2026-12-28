@@ -1,0 +1,782 @@
+[
+ {
+  "id": "AC",
+  "latin": "Axonopus compressus",
+  "local": "Rumput Gajah Mini",
+  "kind": "plant",
+  "cover": "lawn",
+  "color": "#8fbf5a",
+  "motif": "blade",
+  "sun": [
+   3,
+   12
+  ],
+  "spacing_cm": null,
+  "bloom": "Not grown for flowers.",
+  "feed": "In shade, keep nitrogen moderate: 0.2 kg N per 100 m² a month. That is about 12.5 g/m² of NPK 16-16-16. Too much brings disease.",
+  "care": "Mow at 5–7 cm in shade. Good in shade and wet soil, moderate in drought.",
+  "watch": "Poor under heavy foot traffic.",
+  "sources": [
+   [
+    "NParks: turf for shade",
+    "https://nparks.gov.sg/-/media/cuge/pdf/rtn-06-2012---selecting-turfgrass-species-for-shady-conditions.pdf"
+   ],
+   [
+    "NParks: cowgrass",
+    "https://nparks.gov.sg/-/media/cuge/pdf/rtn-02-2011---know-your-turfgrass---cowgrass-(-axonopus-compressus).pdf"
+   ]
+  ],
+  "also": null
+ },
+ {
+  "id": "ZJ",
+  "latin": "Zoysia japonica",
+  "local": "Rumput Jepang",
+  "kind": "plant",
+  "cover": "lawn",
+  "color": "#5f9e4a",
+  "motif": "blade",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": null,
+  "bloom": "Not grown for flowers.",
+  "feed": "Light feeding. About 10 g of nitrogen per m² over a growing season is ample.",
+  "care": "Needs 6–8 hours of sun for a dense lawn. Raise the mowing height where it is shaded.",
+  "watch": "Thins out in shade.",
+  "sources": [
+   [
+    "Univ. of Missouri Extension",
+    "https://extension.missouri.edu/publications/g6706"
+   ]
+  ],
+  "also": null
+ },
+ {
+  "id": "AP",
+  "latin": "Arachis pintoi",
+  "local": "Kacang-kacangan",
+  "kind": "plant",
+  "cover": "groundcover",
+  "color": "#f2c52e",
+  "motif": "pea",
+  "sun": [
+   3,
+   12
+  ],
+  "spacing_cm": 25,
+  "bloom": "Small yellow flowers through the warm growing season.",
+  "feed": "Little or none. It is a legume and fixes its own nitrogen.",
+  "care": "Closes over the ground in about 6 months. Weed often until then. Grow new plants from stem cuttings, so it suits tunas well.",
+  "watch": "Weeds get in while it is young.",
+  "sources": [
+   [
+    "NParks",
+    "https://nparks.gov.sg/florafaunaweb/flora/1/6/1684"
+   ],
+   [
+    "UF/IFAS",
+    "https://ask.ifas.ufl.edu/publication/ag445"
+   ]
+  ],
+  "also": "Kacang hias"
+ },
+ {
+  "id": "WT",
+  "latin": "Wedelia trilobata",
+  "local": "Seruni Jalar",
+  "kind": "plant",
+  "cover": "groundcover",
+  "color": "#e8a51c",
+  "motif": "daisy",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": 30,
+  "bloom": "Yellow daisy flowers.",
+  "feed": "Your SOP class P-04: NPK 15 g/m² every 3 months.",
+  "care": "Grows fast and tolerates poor soil. Trim the edges often.",
+  "watch": "Spreads over paths, drains and lawns.",
+  "sources": [
+   [
+    "NParks",
+    "https://www.nparks.gov.sg/florafaunaweb/flora/8/0/8010"
+   ]
+  ],
+  "also": "Sphagneticola trilobata"
+ },
+ {
+  "id": "GS",
+  "latin": "Ravenia spectabilis",
+  "local": "Ravenia",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#d45c93",
+  "motif": "star",
+  "sun": [
+   3,
+   12
+  ],
+  "spacing_cm": 50,
+  "bloom": "Bright pink flowers.",
+  "feed": "Your SOP class P-02: NPK 20–30 g per plant every 2–3 months.",
+  "care": "Grows in semi-shade or full sun. Can reach 3–5 m if it isn't pruned.",
+  "watch": "",
+  "sources": [
+   [
+    "NParks",
+    "https://www.nparks.gov.sg/florafaunaweb/flora/2/3/2384"
+   ]
+  ],
+  "also": "Lemonia"
+ },
+ {
+  "id": "PC",
+  "latin": "Plumbago capensis",
+  "local": "Ceraka",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#6fa8dc",
+  "motif": "star",
+  "sun": [
+   5,
+   12
+  ],
+  "spacing_cm": 90,
+  "bloom": "Pale blue flowers most of the year in warm places. Best in full sun.",
+  "feed": "One or two feeds in the growing season keep it flowering.",
+  "care": "Can be cut back at any time, but shearing removes the flowers. Give it room: 90–150 cm apart.",
+  "watch": "Watch for scale, mites and thrips. Sap can irritate skin, so wear gloves.",
+  "sources": [
+   [
+    "UF/IFAS",
+    "https://ask.ifas.ufl.edu/publication/FP487"
+   ],
+   [
+    "NC State",
+    "https://plants.ces.ncsu.edu/plants/plumbago/common-name/leadwort"
+   ]
+  ],
+  "also": "Plumbago auriculata"
+ },
+ {
+  "id": "RH",
+  "latin": "Rhododendron",
+  "local": "Azalea",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#e0568a",
+  "motif": "star",
+  "sun": [
+   2,
+   6
+  ],
+  "spacing_cm": 60,
+  "bloom": "One main flush, sometimes scattered flowers. Dense shade cuts flowering.",
+  "feed": "Use an acid-forming azalea fertiliser, lightly: about 37–73 g/m² per application, right after flowering.",
+  "care": "Likes filtered light and acid soil, pH 4.5–6. Prune straight after flowering, by a third at most.",
+  "watch": "Toxic if eaten. In full sun it gets more lace bugs.",
+  "sources": [
+   [
+    "Clemson",
+    "https://hgic.clemson.edu/factsheet/azalea/"
+   ],
+   [
+    "UF/IFAS",
+    "https://blogs.ifas.ufl.edu/marionco/2019/03/22/azaleas-questions-answers"
+   ],
+   [
+    "Mississippi State",
+    "https://extension.msstate.edu/publications/azaleas-for-the-landscape"
+   ]
+  ],
+  "also": null
+ },
+ {
+  "id": "HM",
+  "latin": "Hydrangea macrophylla",
+  "local": "Hydrangea",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#7b8fd6",
+  "motif": "globe",
+  "sun": [
+   2,
+   5
+  ],
+  "spacing_cm": 90,
+  "bloom": "Large flower heads on older stems. Blue in acid soil, pink in alkaline soil.",
+  "feed": "Several light feeds of a balanced fertiliser. Too much nitrogen stops flowering.",
+  "care": "Morning sun with afternoon shade, and moist soil. Prune only just after flowering.",
+  "watch": "Wilts in hot afternoon sun. Harmful if eaten.",
+  "sources": [
+   [
+    "Clemson",
+    "https://hgic.clemson.edu/factsheet/hydrangea-care/"
+   ]
+  ],
+  "also": "Bunga bokor"
+ },
+ {
+  "id": "HS",
+  "latin": "Hemerocallis stella",
+  "local": "Lily Bangkok",
+  "kind": "plant",
+  "cover": "flowers",
+  "color": "#f0b429",
+  "motif": "trumpet",
+  "sun": [
+   4,
+   12
+  ],
+  "spacing_cm": 30,
+  "bloom": "Yellow flowers that repeat for 10 weeks or more. Each flower lasts a day.",
+  "feed": "Feed lightly. Lots of leaves and few flowers usually means too much fertiliser.",
+  "care": "Remove dead flowers to keep it blooming. Divide crowded clumps.",
+  "watch": "",
+  "sources": [
+   [
+    "Iowa State",
+    "https://store.extension.iastate.edu/Product/rg303-pdf"
+   ],
+   [
+    "Univ. of Missouri",
+    "https://extension.missouri.edu/news/the-flower-that-thrives-on-neglect"
+   ]
+  ],
+  "also": "Hemerocallis 'Stella de Oro'"
+ },
+ {
+  "id": "RJ",
+  "latin": "Russelia juncea",
+  "local": "Kembang Api",
+  "kind": "plant",
+  "cover": "flowers",
+  "color": "#e2502f",
+  "motif": "trumpet",
+  "sun": [
+   5,
+   12
+  ],
+  "spacing_cm": 60,
+  "bloom": "Red tubular flowers.",
+  "feed": "Your SOP class P-02: NPK 20–30 g per plant every 2–3 months.",
+  "care": "Arching stems look best spilling over an edge.",
+  "watch": "",
+  "sources": [],
+  "also": "Russelia equisetiformis"
+ },
+ {
+  "id": "OL",
+  "latin": "Osmoxylon lineare",
+  "local": "Aralia",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#b8c93a",
+  "motif": "finger",
+  "sun": [
+   3,
+   12
+  ],
+  "spacing_cm": 50,
+  "bloom": "Grown for its leaves.",
+  "feed": "Your SOP class P-03: high-nitrogen NPK 15–20 g per plant every 2 months.",
+  "care": "Keep the soil moist. NParks lists the golden form for full sun; other growers use it in semi-shade.",
+  "watch": "",
+  "sources": [
+   [
+    "NParks, golden form",
+    "https://www.nparks.gov.sg/florafaunaweb/flora/2/2/2289"
+   ],
+   [
+    "Top Tropicals",
+    "https://toptropicals.com/catalog/uid/osmoxylon_lineare.htm"
+   ]
+  ],
+  "also": null
+ },
+ {
+  "id": "GJ",
+  "latin": "Gardenia jasminoides",
+  "local": "Kaca Piring",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#a9bfa0",
+  "motif": "globe",
+  "sun": [
+   4,
+   12
+  ],
+  "spacing_cm": 80,
+  "bloom": "Fragrant white flowers, mainly in one season with a few later.",
+  "feed": "Acid-forming fertiliser 2–3 times a year, NPK ratio about 3:1:2.",
+  "care": "Full sun suits cooler highland places. Light shade also works. Prune just after flowering.",
+  "watch": "Leaves yellow near concrete, because the soil turns alkaline.",
+  "sources": [
+   [
+    "Univ. of Hawaii",
+    "https://www.ctahr.hawaii.edu/oc/freepubs/pdf/OF-32.pdf"
+   ],
+   [
+    "UF/IFAS",
+    "https://ask.ifas.ufl.edu/publication/EP338"
+   ]
+  ],
+  "also": null
+ },
+ {
+  "id": "LC",
+  "latin": "Lantana camara",
+  "local": "Saliara",
+  "kind": "plant",
+  "cover": "flowers",
+  "color": "#f4933a",
+  "motif": "globe",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": 50,
+  "bloom": "Flowers freely. Best in full sun.",
+  "feed": "Your SOP class P-04: NPK 15 g/m² every 3 months.",
+  "care": "Drought-tolerant once settled. Pinch the tips for a bushier plant.",
+  "watch": "Green berries are poisonous. Remove dead flowers, and avoid it in children's areas.",
+  "sources": [
+   [
+    "NParks",
+    "https://www.nparks.gov.sg/florafaunaweb/flora/2/1/2181"
+   ]
+  ],
+  "also": "Tembelekan"
+ },
+ {
+  "id": "HC",
+  "latin": "Hibiscus cooperii",
+  "local": "Kembang sepatu",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#cf3d4a",
+  "motif": "trumpet",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": 80,
+  "bloom": "Red flowers on new growth. Fewer and smaller in shade.",
+  "feed": "Your SOP class P-02: NPK 20–30 g per plant every 2–3 months.",
+  "care": "Cutting back encourages new flowering shoots.",
+  "watch": "",
+  "sources": [
+   [
+    "NParks",
+    "https://www.nparks.gov.sg/florafaunaweb/flora/2/0/2093"
+   ],
+   [
+    "Smithsonian Gardens",
+    "https://gardens.si.edu/learn/educational-resources/plant-care-sheets/care-of-hibiscus-rosa-sinensis"
+   ]
+  ],
+  "also": "Hibiscus rosa-sinensis 'Cooperi'"
+ },
+ {
+  "id": "EO",
+  "latin": "Eugenia oleana",
+  "local": "Pucuk Merah",
+  "kind": "plant",
+  "cover": "shrubs",
+  "color": "#b5482f",
+  "motif": "finger",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": 60,
+  "bloom": "Grown for its red new leaves.",
+  "feed": "Your SOP class P-01: NPK 20 g per plant every 3 months.",
+  "care": "Trim every 3–4 weeks in the wet season for fresh red shoots.",
+  "watch": "Turns plain green if it isn't trimmed.",
+  "sources": [
+   [
+    "NParks",
+    "https://www.nparks.gov.sg/florafaunaweb/flora/3/1/3157"
+   ]
+  ],
+  "also": "Syzygium myrtifolium"
+ },
+ {
+  "id": "SI",
+  "latin": "Salvia indigo",
+  "local": "Salvia",
+  "kind": "plant",
+  "cover": "flowers",
+  "color": "#5b4bb0",
+  "motif": "spike",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": 60,
+  "bloom": "Violet-blue spikes over a long season.",
+  "feed": "Your SOP class P-02: NPK 20–30 g per plant every 2–3 months.",
+  "care": "Remove faded spikes to keep it flowering. Grows to about 1.2 m.",
+  "watch": "Check the label: this entry assumes the hybrid 'Indigo Spires'.",
+  "sources": [
+   [
+    "NC State",
+    "https://plants.ces.ncsu.edu/plants/salvia-indigo-spires/"
+   ]
+  ],
+  "also": "Salvia 'Indigo Spires'"
+ },
+ {
+  "id": "VP",
+  "latin": "Verbena purple",
+  "local": "Verbena",
+  "kind": "plant",
+  "cover": "flowers",
+  "color": "#9a55c4",
+  "motif": "globe",
+  "sun": [
+   6,
+   12
+  ],
+  "spacing_cm": 30,
+  "bloom": "Purple flowers over a long season.",
+  "feed": "Your SOP class P-02: NPK 20–30 g per plant every 2–3 months.",
+  "care": "Needs 6–8 hours of sun. Trim up to a quarter of the stem to bring new flowers.",
+  "watch": "Low light brings powdery mildew. 'Verbena purple' is a trade name, so confirm the species.",
+  "sources": [
+   [
+    "Clemson",
+    "https://hgic.clemson.edu/factsheet/verbena/"
+   ],
+   [
+    "Proven Winners",
+    "https://www.provenwinners.com/learn/how-plant/verbena"
+   ]
+  ],
+  "also": null
+ },
+ {
+  "id": "PM",
+  "latin": "Pinus merkusii",
+  "local": "Pinus",
+  "kind": "tree",
+  "shape": "cone",
+  "crown_ratio": 0.35,
+  "crown_base": 0.35,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 8
+ },
+ {
+  "id": "AH",
+  "latin": "Araucaria heterophylla",
+  "local": "Cemara Norfolk",
+  "kind": "tree",
+  "shape": "cone",
+  "crown_ratio": 0.4,
+  "crown_base": 0.1,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "",
+  "feed": "",
+  "care": "",
+  "watch": "Never cut the top shoot. The tree can't regrow its shape.",
+  "sources": [],
+  "also": null,
+  "start_height": 6
+ },
+ {
+  "id": "TS",
+  "latin": "Tecoma stans",
+  "local": "Tecomastan",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.8,
+  "crown_base": 0.25,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Yellow trumpet flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 3
+ },
+ {
+  "id": "LI",
+  "latin": "Lagerstroemia indica",
+  "local": "Bungur Sakura",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.75,
+  "crown_base": 0.3,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Pink to purple flowers on new growth.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 3
+ },
+ {
+  "id": "LS",
+  "latin": "Lagerstroemia speciosa",
+  "local": "Bungur Pohon",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.7,
+  "crown_base": 0.3,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Purple flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 6
+ },
+ {
+  "id": "ED",
+  "latin": "Eucalyptus deglupta",
+  "local": "Rainbow Tree",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.45,
+  "crown_base": 0.4,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "",
+  "feed": "",
+  "care": "",
+  "watch": "Coloured bark scars easily. Don't nail or tie anything to it.",
+  "sources": [],
+  "also": null,
+  "start_height": 10
+ },
+ {
+  "id": "MR",
+  "latin": "Melaleuca bracteata",
+  "local": "Kayu Putih Gold",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.6,
+  "crown_base": 0.15,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Grown for golden leaves.",
+  "feed": "",
+  "care": "",
+  "watch": "Loses its gold colour in shade.",
+  "sources": [],
+  "also": null,
+  "start_height": 4
+ },
+ {
+  "id": "TP",
+  "latin": "Tabebuia aurea",
+  "local": "Tabebuia Kuning",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.75,
+  "crown_base": 0.35,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Yellow flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 6
+ },
+ {
+  "id": "BB",
+  "latin": "Bauhinia blakeana",
+  "local": "Kupu-Kupu",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.9,
+  "crown_base": 0.3,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Purple-pink flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 5
+ },
+ {
+  "id": "MC",
+  "latin": "Michelia champaca",
+  "local": "Cempaka",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.5,
+  "crown_base": 0.3,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Very fragrant flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": "Magnolia champaca",
+  "start_height": 6
+ },
+ {
+  "id": "FR",
+  "latin": "Ficus religiosa",
+  "local": "Beringin Bodhi",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.95,
+  "crown_base": 0.25,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "",
+  "feed": "",
+  "care": "",
+  "watch": "Strong roots can lift paving and break drains.",
+  "sources": [],
+  "also": null,
+  "start_height": 8
+ },
+ {
+  "id": "AD",
+  "latin": "Agathis dammara",
+  "local": "Damar",
+  "kind": "tree",
+  "shape": "cone",
+  "crown_ratio": 0.4,
+  "crown_base": 0.3,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 8
+ },
+ {
+  "id": "DR",
+  "latin": "Delonix regia",
+  "local": "Flamboyan",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 1.3,
+  "crown_base": 0.35,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Red flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "Brittle wood. Check long branches before the rainy season.",
+  "sources": [],
+  "also": null,
+  "start_height": 7
+ },
+ {
+  "id": "MG",
+  "latin": "Magnolia grandiflora",
+  "local": "Magnolia",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 0.6,
+  "crown_base": 0.15,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Large white fragrant flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 5
+ },
+ {
+  "id": "PN",
+  "latin": "Podocarpus neriifolius",
+  "local": "Ki Putri",
+  "kind": "tree",
+  "shape": "cone",
+  "crown_ratio": 0.4,
+  "crown_base": 0.15,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "",
+  "feed": "",
+  "care": "",
+  "watch": "",
+  "sources": [],
+  "also": null,
+  "start_height": 5
+ },
+ {
+  "id": "SS",
+  "latin": "Samanea saman",
+  "local": "Trembesi",
+  "kind": "tree",
+  "shape": "round",
+  "crown_ratio": 1.4,
+  "crown_base": 0.35,
+  "sun": [
+   6,
+   12
+  ],
+  "bloom": "Pink flowers.",
+  "feed": "",
+  "care": "",
+  "watch": "Very wide crown and shallow roots. Keep it away from paving and buildings.",
+  "sources": [],
+  "also": null,
+  "start_height": 9
+ }
+]

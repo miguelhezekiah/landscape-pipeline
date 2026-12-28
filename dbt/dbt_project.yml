@@ -1,0 +1,19 @@
+name: landscape
+version: "1.0.0"
+profile: landscape
+require-dbt-version: [">=1.8.0", "<3.0.0"]
+model-paths: [models]
+seed-paths: [seeds]
+test-paths: [tests]
+vars:
+  hourly_wage_idr: 20000   # made-up
+  rain_lookback_days: 3
+  stayed_fixed_days: 14
+models:
+  landscape:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+flags:
+  send_anonymous_usage_stats: false

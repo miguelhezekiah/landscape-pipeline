@@ -1,0 +1,12 @@
+version: 2
+models:
+  - name: stg_reports
+    columns:
+      - {name: report_id, data_tests: [unique, not_null]}
+      - name: finding_id
+        data_tests:
+          - unique
+          - relationships: {arguments: {to: ref('stg_findings'), field: finding_id}}
+  - name: stg_weather
+    columns:
+      - {name: weather_date, data_tests: [unique, not_null]}

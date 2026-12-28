@@ -1,0 +1,12 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: zones
+      - name: beds
+      - name: findings
+      - name: reports
+      - name: waterings
+      - name: budgets
+      - name: weather

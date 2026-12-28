@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Landscape</title><style>/*CSS*/</style></head><body>
+<header><h1>Landscape</h1>
+<div class="seg" role="group" aria-label="Page"><button data-page="map" aria-pressed="true">Map</button><button data-page="reports" aria-pressed="false">Reports</button></div>
+<p id="note" class="soft"><!--NOTE--></p>
+<div class="acts"><button id="undo">Undo</button><button id="redo">Redo</button><button id="open">Open</button><button id="save" class="main">Save</button><input type="file" id="file" accept=".geojson,.json" hidden></div></header>
+<main id="page-map">
+<nav id="tools" role="toolbar" aria-label="Drawing tools"></nav>
+<section id="stage">
+<div id="options"></div>
+<div id="mapbox"><svg id="map" role="application" aria-label="Site map"><defs id="defs"></defs><g id="g-plan"></g><g id="g-beds"></g><g id="g-areas"></g><g id="g-sun"></g><g id="g-shadow"></g><g id="g-build"></g><g id="g-trees"></g><g id="g-pins"></g><g id="g-labels"></g><g id="g-draft"></g><g id="g-handles"></g></svg>
+<p id="msg" role="status"></p><output id="live" hidden></output>
+<div id="aids"></div><div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="all">Whole site</button></div>
+<div id="scale" aria-hidden="true"><span></span></div></div>
+<div id="entry"><label id="sizebox">Size in metres <input id="size" inputmode="decimal" autocomplete="off"></label><button id="finish" hidden>Finish shape</button><p id="hint" class="soft"></p></div>
+<div id="shade"><b>Shade</b><div class="seg" role="group" aria-label="Shade view"><button data-shade="off" aria-pressed="true">Off</button><button data-shade="now" aria-pressed="false">At a time</button><button data-shade="day" aria-pressed="false">Sun hours</button></div>
+<label>Month <select id="month"></select></label><label id="timebox" hidden>Time <input type="range" id="time" min="360" max="1080" step="15" value="540"><output id="timeout"></output></label>
+<div id="legend" hidden><span><i style="background:#fff"></i>6 h or more</span><span><i style="background:#8fb3dc"></i>3–6 h</span><span><i style="background:#2c5587"></i>Under 3 h</span></div>
+<p class="soft">Assumes clear sky, flat ground and dense crowns.</p></div>
+</section>
+<aside><div class="seg" role="group" aria-label="Side panel"><button data-side="todo" aria-pressed="true">To do</button><button data-side="spot" aria-pressed="false">Selected</button><button data-side="guide" aria-pressed="false">Plants</button></div>
+<section id="todo"></section><section id="spot" hidden></section><section id="guide" hidden></section></aside>
+</main>
+<main id="page-reports" hidden><p class="soft"><!--PERIOD--></p><!--REPORTS--></main><div id="tip"></div>
+<script type="application/json" id="data">/*DATA*/</script><script>/*CLIP*/</script><script>/*JS*/</script></body></html>

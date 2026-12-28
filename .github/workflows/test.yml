@@ -1,0 +1,27 @@
+# Runs the whole pipeline on every change, with the invented site and without any keys.
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Collect every day, test the data and build the page
+        run: uv run --locked run.py
+      - name: Collecting days again must not change the row counts
+        run: |
+          count() { uv run python -c "import duckdb; print(duckdb.connect('landscape.duckdb').execute('select (select count(*) from raw.findings), (select count(*) from raw.reports), (select count(*) from raw.waterings), (select count(*) from raw.weather)').fetchone())"; }
+          before=$(count)
+          uv run run.py --again 2026-11-10 2026-11-20
+          after=$(count)
+          echo "before $before, after $after"
+          test "$before" = "$after"

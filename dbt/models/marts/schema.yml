@@ -1,0 +1,91 @@
+version: 2
+models:
+  - name: dim_beds
+    description: One row per bed.
+    columns:
+      - {name: bed_id, data_tests: [unique, not_null]}
+      - {name: zone_name, data_tests: [not_null]}
+      - {name: water_factor, data_tests: [not_null]}
+  - name: fct_findings
+    description: One row per finding, joined to the report that closed it.
+    columns:
+      - {name: finding_id, data_tests: [unique, not_null]}
+      - name: bed_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_beds'), field: bed_id}}
+      - name: to_bed_id
+        data_tests:
+          - relationships: {arguments: {to: ref('dim_beds'), field: bed_id}}
+      - name: priority
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [critical, necessary, note]}}
+      - name: action
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [repair, clean, add, prune, move]}}
+      - {name: lat, data_tests: [not_null]}
+      - {name: lon, data_tests: [not_null]}
+  - name: fct_waterings
+    description: One row per watering, with whether recent rain already covered the need.
+    columns:
+      - {name: watering_id, data_tests: [unique, not_null]}
+  - name: mart_bed_status
+    description: The most urgent open finding for every bed.
+    columns:
+      - {name: bed_id, data_tests: [unique, not_null]}
+      - {name: status, data_tests: [not_null]}
+  - name: mart_zone_month
+    description: Effort, water, plants and cost per zone and month.
+    columns:
+      - {name: budget_idr, data_tests: [not_null]}
+  - name: mart_nursery_daily
+    description: Running polybag stock.
+    columns:
+      - {name: day, data_tests: [unique, not_null]}
+
+unit_tests:
+  - name: rain_covers_need_only_when_it_is_enough
+    description: A dry spell, enough rain, and a missing weather day give false, true and unknown.
+    model: fct_waterings
+    given:
+      - input: ref('stg_waterings')
+        rows:
+          - {watering_id: dry, bed_id: b, watered_at: "2026-01-04 09:00:00", litres: 10, labour_hours: 1}
+          - {watering_id: wet, bed_id: b, watered_at: "2026-01-07 09:00:00", litres: 10, labour_hours: 1}
+          - {watering_id: gap, bed_id: b, watered_at: "2026-01-09 09:00:00", litres: 10, labour_hours: 1}
+      - input: ref('dim_beds')
+        rows:
+          - {bed_id: b, water_factor: 0.5}
+      - input: ref('stg_weather')
+        rows:
+          - {weather_date: "2026-01-01", rain_mm: 0, et0_mm: 4}
+          - {weather_date: "2026-01-02", rain_mm: 1, et0_mm: 4}
+          - {weather_date: "2026-01-03", rain_mm: 0, et0_mm: 4}
+          - {weather_date: "2026-01-04", rain_mm: 6, et0_mm: 4}
+          - {weather_date: "2026-01-05", rain_mm: 0, et0_mm: 4}
+          - {weather_date: "2026-01-06", rain_mm: 0, et0_mm: 4}
+    expect:
+      rows:
+        - {watering_id: dry, rain_covered_need: false}
+        - {watering_id: wet, rain_covered_need: true}
+        - {watering_id: gap, rain_covered_need: null}
+  - name: most_urgent_open_finding_sets_the_bed_status
+    description: The most urgent open finding wins, and finished findings don't count.
+    model: mart_bed_status
+    given:
+      - input: ref('dim_beds')
+        rows:
+          - {bed_id: a}
+          - {bed_id: b}
+      - input: ref('fct_findings')
+        rows:
+          - {finding_id: "1", bed_id: a, priority: note, priority_rank: 3, is_open: true}
+          - {finding_id: "2", bed_id: a, priority: necessary, priority_rank: 2, is_open: true}
+          - {finding_id: "3", bed_id: a, priority: critical, priority_rank: 1, is_open: false}
+          - {finding_id: "4", bed_id: b, priority: critical, priority_rank: 1, is_open: false}
+    expect:
+      rows:
+        - {bed_id: a, open_findings: 2, status: necessary}
+        - {bed_id: b, open_findings: 0, status: fine}
