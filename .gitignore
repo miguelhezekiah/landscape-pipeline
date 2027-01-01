@@ -18,3 +18,5 @@ terraform/.terraform/
 *.tfstate*
 *.tfvars
 .idea/
+updates/
+.gitignore
