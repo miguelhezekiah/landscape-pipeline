@@ -16,7 +16,8 @@ from .config import RECORDS_DIR, Stop, days
 from .store import STORE
 
 # Which column says what day a record belongs to.
-DAILY = {"findings": "found_at", "reports": "done_at", "waterings": "watered_at"}
+DAILY = {"findings": "found_at", "reports": "done_at", "waterings": "watered_at", "work": "done_at",
+         "attendance": "arrived_at", "planting": "marked_at"}
 
 
 def name(table, day):

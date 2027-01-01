@@ -1,176 +1,8 @@
-'use strict';
-const D = JSON.parse(document.getElementById('data').textContent), $ = (id) => document.getElementById(id), $$ = (q) => [...document.querySelectorAll(q)];
-const [LON0, LAT0] = D.origin, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110574, NS = 'http://www.w3.org/2000/svg', rad = Math.PI / 180;
-const toXY = (lon, lat) => [(lon - LON0) * KX, (LAT0 - lat) * KY], toLL = (p) => [+(LON0 + p[0] / KX).toFixed(7), +(LAT0 - p[1] / KY).toFixed(7)];
-const el = (tag, attrs = {}, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; return n; };
-const h = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
-const button = (text, fn, cls) => { const b = h('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
-const copy = (o) => JSON.parse(JSON.stringify(o)), clean = (v) => String(v ?? '').trim().toLowerCase(), r2 = (v) => +v.toFixed(2), m = (v) => (+v).toFixed(1);
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (v) => '23456789abcdefghjkmnpqrstvwxyz'[v % 30]).join('');
-
-// ---- species. People see the Latin name with the local name beside it in grey italics.
-const SP = new Map(D.species.map((s) => [s.id, s])), NAMES = new Map(D.species.flatMap((s) => [s.id, s.latin, s.local, s.also].filter(Boolean).map((n) => [clean(n), s])));
-const nameOf = (s) => { const f = document.createDocumentFragment(); f.append(s.latin + ' ', h('i', 'soft', s.local)); return f; };
-const speciesOf = (id) => SP.get(id) || { id, latin: id, local: '', kind: 'plant', cover: 'other', color: '#9bb58a', motif: 'blade', sun: null };
-const TREES = D.species.filter((s) => s.kind === 'tree'), PLANTS = D.species.filter((s) => s.kind === 'plant');
-for (const b of D.beds) if (!SP.has(b.plant) && !PLANTS.some((s) => s.id === b.plant)) PLANTS.push(speciesOf(b.plant));
-
-// ---- state
-// A shape is a list of polygons, each an outer ring followed by its holes. `form` keeps rectangles, circles and rings
-// adjustable. QGIS beds are never overwritten: a new plant is kept in `swaps`, a new outline in `shapes`.
-const fresh = () => ({ areas: [], trees: [], buildings: [], swaps: {}, shapes: {}, example: false });
-let state = fresh(), past = [], future = [], sels = [], tool = 'select', mode = 'area', angled = false, treeMode = 'one', draft = null, cursor = null, shade = 'off', snapOn = true, spacing = 4, buildHeight = 4;
-let plant = PLANTS[0], tree = TREES[0], treeHeight = tree.start_height || 5, treeCrown = null;
-const show = { plan: true, beds: true, areas: true, buildings: true, trees: true, pins: true }, lock = { areas: false, buildings: false, trees: false }, hidden = new Set();
-const KEY = 'planner-' + D.name, LIST = { area: 'areas', building: 'buildings', tree: 'trees' };
-const upgrade = (s) => { s = { ...fresh(), ...s }; for (const o of [...s.areas, ...s.buildings]) if (o.ring) { o.polys = [[o.ring]]; delete o.ring; } return s; };
-let sayTimer; const say = (t, stay) => { $('msg').textContent = t; clearTimeout(sayTimer); if (t && !stay) sayTimer = setTimeout(() => { $('msg').textContent = ''; }, 7000); };
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* Save still works */ } };
-const remember = (snapshot) => { past.push(snapshot); if (past.length > 80) past.shift(); future = []; };
-function commit(fn, keepPanel) { remember(JSON.stringify(state)); fn(); store(); render(keepPanel); }
-function step(from, to) { if (!from.length) return; cancel(); to.push(JSON.stringify(state)); state = JSON.parse(from.pop()); sels = sels.filter((s) => get(s)); store(); render(); }
-
-// ---- geometry
-const ringArea = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
-const areaOf = (polys) => polys.reduce((s, [a, ...holes]) => s + ringArea(a) - holes.reduce((t, r) => t + ringArea(r), 0), 0);
-const inRing = (r, [x, y]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
-const inPolys = (polys, p) => polys.reduce((c, poly) => poly.reduce((k, r) => k !== inRing(r, p), c), false);
-const pathOf = (polys) => polys.map((poly) => poly.map((r) => 'M' + r.map((p) => p.join(',')).join('L') + 'Z').join('')).join('');
-const boxOf = (polys) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const poly of polys) for (const [x, y] of poly[0]) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a, b, c, d]; };
-const middle = (polys) => { const b = boxOf(polys); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
-const mapPts = (polys, f) => polys.map((poly) => poly.map((r) => r.map((p) => f(p).map(r2))));
-const turn = ([x, y], [cx, cy], a) => { const c = Math.cos(a), s = Math.sin(a); return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]; };
-const nearestOn = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0; return [a[0] + t * dx, a[1] + t * dy]; };
-const tidy = (out) => out.map((poly) => poly.map((r) => r.slice(0, -1).map((p) => p.map(r2))).filter((r) => r.length > 2 && ringArea(r) > .05)).filter((poly) => poly.length && ringArea(poly[0]) > .3);
-const clip = (how, a, ...b) => tidy(polygonClipping[how](a, ...b));
-function simplify(r, tol) { if (r.length < 3) return r; let far = 0, k = 0; const a = r[0], b = r.at(-1); for (let i = 1; i < r.length - 1; i++) { const d = dist(r[i], nearestOn(r[i], a, b)); if (d > far) { far = d; k = i; } } return far > tol ? simplify(r.slice(0, k + 1), tol).slice(0, -1).concat(simplify(r.slice(k), tol)) : [a, b]; }
-const roundRing = (c, r) => Array.from({ length: 64 }, (_, i) => [c[0] + r * Math.cos(i / 32 * Math.PI), c[1] + r * Math.sin(i / 32 * Math.PI)]);
-const polysOf = (f) => mapPts([f.type === 'rect' ? [[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => turn([f.c[0] + x * f.w / 2, f.c[1] + y * f.h / 2], f.c, f.a))] : f.type === 'ring' ? [roundRing(f.c, f.r), roundRing(f.c, f.q)] : [roundRing(f.c, f.r)]], (p) => p);
-const setForm = (o, f) => { o.form = f; o.polys = polysOf(f); };
-
-// ---- objects
-const bedPlant = (b) => state.swaps[b.id] || b.plant, bedPolys = (b) => state.shapes[b.id]?.polys || b.polys, BED = new Map(D.beds.map((b) => [b.id, b])), bedOrder = [...D.beds].sort((a, b) => b.area - a.area);
-const get = (s) => s.kind === 'point' ? s : s.kind === 'bed' ? BED.get(s.id) : state[LIST[s.kind]].find((o) => o.id === s.id);
-// What can be reshaped: your own shapes, and a QGIS bed only after "Reshape this bed".
-const editable = (s) => s.kind === 'bed' ? state.shapes[s.id] : s.kind === 'area' || s.kind === 'building' ? get(s) : null;
-const shapePolys = (s) => s.kind === 'bed' ? bedPolys(get(s)) : get(s)?.polys;
-const isSel = (id) => sels.some((s) => s.id === id), only = () => sels.length === 1 ? sels[0] : null;
-function shift(s, dx, dy) { const o = s.kind === 'tree' ? get(s) : editable(s); if (!o) return; if (s.kind === 'tree') { o.x = r2(o.x + dx); o.y = r2(o.y + dy); } else if (o.form) setForm(o, { ...o.form, c: [o.form.c[0] + dx, o.form.c[1] + dy] }); else o.polys = mapPts(o.polys, (p) => [p[0] + dx, p[1] + dy]); }
-function rotate(o, a) { if (o.form) setForm(o, { ...o.form, a: (o.form.a || 0) + a }); else { const c = middle(o.polys); o.polys = mapPts(o.polys, (p) => turn(p, c, a)); } }
-function mirror(o, axis) { if (o.form) return setForm(o, { ...o.form, a: -(o.form.a || 0) }); const c = middle(o.polys); o.polys = mapPts(o.polys, (p) => axis === 'x' ? [2 * c[0] - p[0], p[1]] : [p[0], 2 * c[1] - p[1]]); }
-
-// ---- sun: direction towards the sun (east, north) and its elevation, in Jakarta time
-const MID = [17, 47, 75, 105, 135, 162, 198, 228, 258, 288, 318, 344];
-function sun(month, minutes) {
-  const g = 2 * Math.PI / 365 * (MID[month] - 1 + (minutes / 60 - 7 - 12) / 24);
-  const eq = 229.18 * (.000075 + .001868 * Math.cos(g) - .032077 * Math.sin(g) - .014615 * Math.cos(2 * g) - .040849 * Math.sin(2 * g));
-  const dec = .006918 - .399912 * Math.cos(g) + .070257 * Math.sin(g) - .006758 * Math.cos(2 * g) + .000907 * Math.sin(2 * g) - .002697 * Math.cos(3 * g) + .00148 * Math.sin(3 * g);
-  const ha = ((minutes + eq + 4 * LON0 - 420) / 4 - 180) * rad, la = LAT0 * rad;
-  return { up: Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(ha), east: -Math.cos(dec) * Math.sin(ha), north: Math.cos(la) * Math.sin(dec) - Math.sin(la) * Math.cos(dec) * Math.cos(ha) };
-}
-const cast = (s) => [-s.east / s.up, s.north / s.up]; // how far a point 1 m up moves on the ground; map y points south
-const crownOf = (t) => (t.crown || t.height * (speciesOf(t.species).crown_ratio || .6)) / 2;
-function traceShadow(c, t, v) {
-  const s = speciesOf(t.species), r = crownOf(t), base = t.height * (s.crown_base ?? .3), len = Math.hypot(...v), a = Math.atan2(v[1], v[0]);
-  c.beginPath();
-  if (s.shape === 'cone') { // base circle and tip, joined by tangents
-    const d = (t.height - base) * len, x = t.x + v[0] * base, y = t.y + v[1] * base;
-    if (d <= r) c.arc(x, y, r, 0, 7); else { const k = Math.acos(r / d); c.arc(x, y, r, a + k, a - k + 2 * Math.PI); c.lineTo(t.x + v[0] * t.height, t.y + v[1] * t.height); c.closePath(); }
-  } else { const b = (t.height - base) / 2, mid = base + b; c.ellipse(t.x + v[0] * mid, t.y + v[1] * mid, Math.hypot(r, b * len), r, a, 0, 7); }
-  c.fill();
-}
-function drawShadows(c, s) { // a building's shadow is its footprint swept along the ground, so courtyards stay open
-  const v = cast(s), trace = (r) => { r.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...p)); c.closePath(); };
-  for (const t of state.trees) traceShadow(c, t, v);
-  for (const b of state.buildings) { const d = [v[0] * b.height, v[1] * b.height], far = (p) => [p[0] + d[0], p[1] + d[1]];
-    for (const poly of b.polys) { for (const f of [(p) => p, far]) { c.beginPath(); poly.forEach((r) => trace(r.map(f))); c.fill('evenodd'); }
-      for (const r of poly) r.forEach((p, i) => { const q = r[(i + 1) % r.length]; c.beginPath(); trace([p, q, far(q), far(p)]); c.fill(); }); } }
-}
-const LOW = Math.sin(5 * rad), STEP = 20, bb = D.beds.map((b) => boxOf(b.polys)), lo = (i) => bb.reduce((k, b) => Math.min(k, b[i]), Infinity), hi = (i) => bb.reduce((k, b) => Math.max(k, b[i]), -Infinity), pad = (hi(2) - lo(0)) * .06;
-const BOX = [lo(0) - pad, lo(1) - pad, hi(2) - lo(0) + 2 * pad, hi(3) - lo(1) + 2 * pad], RES = Math.max(.5, Math.max(BOX[2], BOX[3]) / 700), GW = Math.ceil(BOX[2] / RES), GH = Math.ceil(BOX[3] / RES);
-function gridCanvas() { const c = document.createElement('canvas'); c.width = GW; c.height = GH; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(1 / RES, 0, 0, 1 / RES, -BOX[0] / RES, -BOX[1] / RES); return [c, x]; }
-let hours = null, hoursKey = '';
-function sunHours() { // hours of direct sun in every cell, for one day in the chosen month
-  const month = +$('month').value, k = month + JSON.stringify([state.trees, state.buildings.map((b) => [b.polys, b.height])]); if (k === hoursKey) return hours;
-  const out = new Float32Array(GW * GH), [, x] = gridCanvas();
-  for (let t = 340 + STEP / 2; t < 1100; t += STEP) { const s = sun(month, t); if (s.up < LOW) continue; x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, GW, GH); x.restore(); drawShadows(x, s);
-    const px = x.getImageData(0, 0, GW, GH).data; for (let i = 0; i < out.length; i++) out[i] += (1 - px[i * 4 + 3] / 255) * STEP / 60; }
-  hoursKey = k; return (hours = out);
-}
-const hoursAt = (p) => { const i = Math.floor((p[0] - BOX[0]) / RES), j = Math.floor((p[1] - BOX[1]) / RES); return i < 0 || j < 0 || i >= GW || j >= GH ? null : sunHours()[j * GW + i]; };
-function hoursIn(polys) { const b = boxOf(polys); let s = 0, n = 0; for (let y = b[1] + RES / 2; y <= b[3]; y += RES) for (let x = b[0] + RES / 2; x <= b[2]; x += RES) if (inPolys(polys, [x, y])) { const v = hoursAt([x, y]); if (v !== null) { s += v; n++; } } return n ? s / n : hoursAt(polys[0][0][0]); }
-const lightName = (v) => v >= 6 ? 'full sun' : v >= 3 ? 'part shade' : 'shade', fits = (s, v) => s.sun && v >= s.sun[0] - .25 && v <= s.sun[1] + .25;
-
-// ---- plant patterns: one colour and motif per species
-const MOTIF = { blade: (c) => `<path d="M3 11q1-5-1-8M6 11V2M9 11q-1-5 2-8" stroke="${c}" fill="none" stroke-width="1.3"/>`,
-  pea: (c) => `<path d="M6 9q-5-1-4-5 2-2 4 1 2-3 4-1 1 4-4 5z" fill="${c}"/>`, daisy: (c) => [0, 60, 120].map((a) => `<ellipse cx="6" cy="6" rx="4.6" ry="1.4" fill="${c}" transform="rotate(${a} 6 6)"/>`).join('') + '<circle cx="6" cy="6" r="1.5" fill="#7a4b00"/>',
-  star: (c) => [0, 72, 144, 216, 288].map((a) => `<ellipse cx="6" cy="3.6" rx="1.7" ry="2.6" fill="${c}" transform="rotate(${a} 6 6)"/>`).join('') + '<circle cx="6" cy="6" r="1" fill="#fff"/>',
-  globe: (c) => [[6, 3.4], [3.6, 5], [8.4, 5], [4.6, 7.8], [7.4, 7.8], [6, 5.8]].map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="1.7" fill="${c}" stroke="#fff" stroke-width=".4"/>`).join(''),
-  trumpet: (c) => `<path d="M6 11L2 3q4 2 8 0z" fill="${c}"/>`, spike: (c) => `<path d="M6 11V1" stroke="#4c7a34"/><path d="M6 1l2 2-2 1 2 2-2 1-2-1 2-2-2-1z" fill="${c}"/>`,
-  finger: (c) => [-50, -25, 0, 25, 50].map((a) => `<path d="M6 10V2" stroke="${c}" stroke-width="1.5" transform="rotate(${a} 6 10)"/>`).join('') };
-const GROUND = { lawn: '#d5ebbd', groundcover: '#dcebc0', shrubs: '#cfe0bf', flowers: '#e3edcf' }, patId = (s) => 'p-' + s.id.replace(/\W/g, '_'), motif = (s) => MOTIF[s.motif || 'blade'](s.color || '#3b7a3f');
-
-// ---- tree symbols, seen from above, in a circle of radius 1. One per species, scaled to the crown.
-const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)].map((v) => v.toFixed(3)).join(','), around = (n, f, off = 0) => Array.from({ length: n }, (_, i) => f((i + off) / n * 2 * Math.PI, i)).join('');
-const T = {
-  star: (n, inner) => 'M' + Array.from({ length: n * 2 }, (_, i) => polar(i % 2 ? inner : 1, i / n * Math.PI)).join('L') + 'Z',
-  cloud: (n, r = .84) => 'M' + polar(r, 0) + around(n, (a) => `A${(r * Math.sin(Math.PI / n) * 1.12).toFixed(3)},${(r * Math.sin(Math.PI / n) * 1.12).toFixed(3)} 0 0 1 ${polar(r, a)}`, 1) + 'Z',
-  rays: (n, a0, a1, off) => around(n, (a) => `M${polar(a0, a)}L${polar(a1, a)}`, off),
-  petals: (n, a0, a1, w) => around(n, (a) => `M${polar(a0, a)}Q${polar((a0 + a1) / 2, a - w)} ${polar(a1, a)}Q${polar((a0 + a1) / 2, a + w)} ${polar(a0, a)}Z`),
-  dots: (n, r, size, c, off) => around(n, (a) => `<circle cx="${polar(r, a).split(',')[0]}" cy="${polar(r, a).split(',')[1]}" r="${size}" fill="${c}" stroke="none"/>`, off),
-};
-const leaf = (d, c, o = .5) => `<path d="${d}" fill="${c}" fill-opacity="${o}" stroke="${c}"/>`, ink = (d, c) => `<path d="${d}" fill="none" stroke="${c}"/>`, disc = (r, c, o = .4) => `<circle r="${r}" fill="${c}" fill-opacity="${o}" stroke="${c}"/>`;
-const TREE = {
-  PM: () => leaf(T.star(22, .72), '#2c6638') + ink(T.rays(11, .12, .66), '#2c6638'),
-  AH: () => disc(.98, '#2f7d6d', .22) + ink(T.rays(6, 0, .98) + around(6, (a) => [.4, .68].map((r) => `M${polar(r, a)}L${polar(r + .24, a + .3)}M${polar(r, a)}L${polar(r + .24, a - .3)}`).join('')), '#1d5c50'),
-  TS: () => leaf(T.cloud(8), '#5b8f3a') + T.dots(8, .62, .13, '#f5bd00') + T.dots(4, .26, .13, '#f5bd00'),
-  LI: () => leaf(T.cloud(10), '#6a9c5c', .4) + T.dots(10, .7, .12, '#ee6fa8') + T.dots(6, .38, .12, '#ee6fa8') + T.dots(1, 0, .12, '#ee6fa8'),
-  LS: () => leaf(T.cloud(6, .74), '#4d8550') + T.dots(6, .6, .16, '#8a4bc4', .5) + T.dots(3, .24, .16, '#8a4bc4'),
-  ED: () => disc(.98, '#5aa05a', .3) + ['#d9534f', '#e79a2b', '#3f8fd0', '#8a4bc4'].map((c, i) => `<path d="M${polar(.72 - i * .16, i * 1.3)}A${.72 - i * .16},${.72 - i * .16} 0 1 1 ${polar(.72 - i * .16, i * 1.3 + 4)}" fill="none" stroke="${c}" stroke-width=".09"/>`).join(''),
-  MR: () => leaf(T.star(32, .84), '#c79a0a', .45) + ink(T.rays(16, .3, .8), '#a17a00'),
-  TP: () => leaf(T.cloud(5, .7), '#6b9440') + around(5, (a) => `<path transform="translate(${polar(.56, a)}) scale(.24)" d="${T.star(6, .4)}" fill="#ffc400" stroke="none"/>`) + `<path transform="scale(.24)" d="${T.star(6, .4)}" fill="#ffc400" stroke="none"/>`,
-  BB: () => disc(.98, '#5f9a68', .22) + around(6, (a) => `<path transform="rotate(${(a / rad).toFixed(1)}) translate(.6 0)" d="M-.34 0C-.2-.42.3-.4.32-.16.32-.06.2 0 .1 0 .2 0 .32.06.32.16.3.4-.2.42-.34 0Z" fill="#c04c9c" fill-opacity=".65" stroke="#8c2f70"/>`),
-  MC: () => disc(.98, '#5d9150', .3) + leaf(T.petals(9, .16, .94, .42), '#e8923a', .55),
-  FR: () => leaf(T.cloud(9, .8), '#33704a') + around(5, (a) => `<path transform="rotate(${(a / rad + 90).toFixed(1)}) translate(0 -.48) scale(.3)" d="M0 1C-1 .2-1-.8-.4-.8-.1-.8 0-.5 0-.4 0-.5.1-.8.4-.8 1-.8 1 .2 0 1Z" fill="#dff0d8" stroke="#1f5232"/>`),
-  AD: () => leaf(T.star(12, .86), '#3f7f8c', .35) + disc(.58, '#3f7f8c', .3) + disc(.2, '#3f7f8c', .6),
-  DR: () => leaf(T.star(18, .82), '#7aa04a', .3) + T.dots(14, .76, .11, '#df3626') + T.dots(9, .48, .11, '#df3626') + T.dots(4, .2, .11, '#df3626'),
-  MG: () => disc(.98, '#2f6b4a', .5) + `<path d="${T.petals(6, .06, .72, .62)}" fill="#fffaf0" stroke="#6d7a55"/>` + disc(.12, '#d9a92c', 1),
-  PN: () => disc(.98, '#4b8a3f', .18) + leaf(T.petals(16, .2, .98, .14), '#4b8a3f', .6),
-  SS: () => leaf(T.cloud(15, .89), '#6d9f62', .35) + ink(T.cloud(9, .5), '#3f7040') + T.dots(9, .7, .07, '#f08fb0'),
-};
-const treeArt = (s) => (TREE[s.id] || (() => leaf(T.cloud(9), '#4c8a5b')))() + '<circle r=".06" fill="#4a3420" stroke="none"/>', treeId = (s) => 't-' + s.id;
-const swatch = (s) => { const b = h('span'); b.innerHTML = s.kind === 'tree' ? `<svg class="sw tree" viewBox="-1.1 -1.1 2.2 2.2">${treeArt(s)}</svg>` : `<svg class="sw" viewBox="0 0 12 12"><rect width="12" height="12" rx="2" fill="${GROUND[s.cover] || '#ddd'}"/>${motif(s)}</svg>`; return b.firstChild; };
-$('defs').innerHTML = PLANTS.map((s) => `<pattern id="${patId(s)}" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="${GROUND[s.cover] || '#ddd'}"/>${motif(s)}<g transform="translate(12 12)">${motif(s)}</g></pattern>`).join('') + TREES.map((s) => `<g id="${treeId(s)}">${treeArt(s)}</g>`).join('');
-const fillOf = (id) => `url(#${patId(speciesOf(id))})`, treeNode = (t, extra = {}) => el('use', { href: '#' + treeId(speciesOf(t.species)), class: 'tree', transform: `translate(${t.x} ${t.y}) scale(${crownOf(t)})`, ...extra });
-
-// ---- view
-const svg = $('map'); let view = [...BOX];
-if (D.plan) { const [[s, w], [n, e]] = D.plan.bounds, a = toXY(w, n), b = toXY(e, s); $('g-plan').append(el('image', { href: D.plan.href, x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1], preserveAspectRatio: 'none', opacity: D.plan.opacity })); }
-const unit = () => { const r = svg.getBoundingClientRect(); return Math.max(view[2] / (r.width || 1), view[3] / (r.height || 1)); }; // metres per screen pixel
-const FIND = D.findings.map((f, i) => ({ ...f, i, xy: f.lat != null ? toXY(f.lon, f.lat) : middle(BED.get(f.bed_id).polys) }));
-function applyView() {
-  svg.setAttribute('viewBox', view.join(' ')); const k = unit(); $$('#defs pattern').forEach((p) => p.setAttribute('patternTransform', `scale(${k * .8})`));
-  $$('#g-pins path').forEach((n) => n.setAttribute('transform', `translate(${n.dataset.x} ${n.dataset.y}) scale(${k})`)); $('g-labels').setAttribute('font-size', k * 13);
-  const len = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((v) => v / k > 60) || 1000; $('scale').firstChild.style.width = len / k + 'px'; $('scale').firstChild.textContent = len + ' m'; renderHandles(); drawDraft();
-}
-function zoom(f, p = [view[0] + view[2] / 2, view[1] + view[3] / 2]) { const w = Math.min(BOX[2] * 3, Math.max(4, view[2] * f)); f = w / view[2]; view = [p[0] - (p[0] - view[0]) * f, p[1] - (p[1] - view[1]) * f, w, view[3] * f]; applyView(); }
-function goTo(polys) { const b = boxOf(polys), w = Math.max((b[2] - b[0]) * 3, (b[3] - b[1]) * 3 * BOX[2] / BOX[3], 30), c = middle(polys); view = [c[0] - w / 2, c[1] - w * BOX[3] / BOX[2] / 2, w, w * BOX[3] / BOX[2]]; applyView(); }
-const at = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
-
-// ---- drawing the map
-let snapShapes = [];
-function renderShapes() {
-  const cls = (base, id) => base + (isSel(id) ? ' sel' : '');
-  $('g-areas').replaceChildren(...(show.areas ? state.areas.map((a) => el('path', { class: cls('area', a.id), d: pathOf(a.polys), 'fill-rule': 'evenodd', fill: fillOf(a.plant) })) : []));
-  $('g-build').replaceChildren(...(show.buildings ? state.buildings.map((b) => el('path', { class: cls('build', b.id), d: pathOf(b.polys), 'fill-rule': 'evenodd' })) : []));
-  $('g-trees').replaceChildren(...(show.trees ? state.trees.flatMap((t) => [treeNode(t), ...(isSel(t.id) ? [el('circle', { class: 'halo', cx: t.x, cy: t.y, r: crownOf(t) })] : [])]) : []));
-  $('g-labels').replaceChildren(...(show.buildings ? state.buildings.filter((b) => b.name || b.code).map((b) => { const c = middle(b.polys); return el('text', { x: c[0], y: boxOf(b.polys)[3], dy: '1.7em' }, [b.name, b.code].filter(Boolean).join(' · ')); }) : []));
-}
-function renderBeds() { $('g-beds').replaceChildren(...(show.beds ? bedOrder.map((b) => el('path', { class: 'bed' + (isSel(b.id) ? ' sel' : ''), d: pathOf(bedPolys(b)), 'fill-rule': 'evenodd', fill: fillOf(bedPlant(b)), 'fill-opacity': .9 })) : [])); }
-function renderPins() { $('g-pins').replaceChildren(...(show.pins ? [...FIND].reverse().filter((f) => !hidden.has(f.priority)).map((f) => el('path', { class: `pin ${f.priority}-c`, d: D.shapes[f.priority], 'data-x': f.xy[0], 'data-y': f.xy[1] })) : [])); }
+// Plants added in this browser. The main site also keeps them in data/real/species.json.
+const mine = (list) => { try { if (list) localStorage.setItem('plants-' + D.name, JSON.stringify(list)); return JSON.parse(localStorage.getItem('plants-' + D.name)) || []; } catch { return []; } };
+mine().forEach(learn);
 function render(keepPanel) {
-  $('g-plan').style.display = show.plan ? '' : 'none'; renderBeds(); renderShapes(); renderPins(); applyView(); renderShade(); if (!keepPanel) renderSpot();
+  $('g-plan').style.display = show.plan ? '' : 'none'; renderBeds(); renderShapes(); renderPins(); applyView(); renderShade(); if (!keepPanel) renderSpot(); if (tool === 'select') shapeBar();
   snapShapes = [...(show.beds ? D.beds.map((b) => [b.id, bedPolys(b)]) : []), ...(show.areas ? state.areas : []).map((a) => [a.id, a.polys]), ...(show.buildings ? state.buildings : []).map((b) => [b.id, b.polys])].map(([id, polys]) => ({ id, polys, box: boxOf(polys) }));
   $('undo').disabled = !past.length; $('redo').disabled = !future.length;
 }
@@ -337,8 +169,8 @@ svg.onpointerup = svg.onpointercancel = (e) => {
 svg.onpointerleave = () => { if (!touch.size) { cursor = null; snapMark = null; drawDraft(); } };
 function dropCorner(d) { const [x, y, i] = d.slice(1).split(',').map(Number), r = editable(only()).polys[x][y]; if (r.length <= 3) return say('A shape needs at least three corners.'); commit(() => editable(only()).polys[x][y].splice(i, 1)); }
 function select(p, more) {
-  const k = unit(), pin = show.pins && FIND.find((f) => !hidden.has(f.priority) && dist(f.xy, p) < 11 * k), s = pin ? { kind: 'bed', id: pin.bed_id } : hit(p);
-  if (more && s) sels = isSel(s.id) ? sels.filter((x) => x.id !== s.id) : [...sels.filter((x) => x.kind !== 'point'), s]; else sels = [s || { kind: 'point', p }]; render(); side('spot');
+  const k = unit(), pin = !editNext && show.pins && FIND.find((f) => !hidden.has(f.priority) && dist(f.xy, p) < 11 * k), s = pin ? spotOf(pin) : hit(p, editNext && SHAPED);
+  if (more && s) sels = isSel(s.id) ? sels.filter((x) => x.id !== s.id) : [...sels.filter((x) => x.kind !== 'point'), s]; else sels = [s || { kind: 'point', p }]; render(); side('spot'); if (editNext && SHAPED.includes(only()?.kind)) editShape();
 }
 svg.addEventListener('wheel', (e) => { e.preventDefault(); if (e.ctrlKey || e.metaKey) zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .008), at(e)); else { const k = unit(); view[0] += e.deltaX * k; view[1] += e.deltaY * k; applyView(); } }, { passive: false });
 
@@ -352,33 +184,45 @@ document.addEventListener('keydown', (e) => {
   if (typing) return; const k = e.key.toLowerCase();
   if (cmd && k === 'z') { e.preventDefault(); return e.shiftKey ? step(future, past) : step(past, future); } if (cmd && k === 'y') { e.preventDefault(); return step(future, past); } if (cmd && k === 'd') { e.preventDefault(); return duplicate(); } if (cmd) return;
   if (e.key === ' ' && e.target.tagName !== 'BUTTON') { space = true; return e.preventDefault(); }
-  if (e.key === 'Escape') { if (draft || act) cancel(); else if (tool !== 'select') setTool('select'); else { sels = []; render(); } return; }
+  if (e.key === 'Escape') { if (editNext) { editNext = false; say(''); shapeBar(); } else if (draft || act) cancel(); else if (tool !== 'select') setTool('select'); else { sels = []; render(); } return; }
   if (e.key === 'Enter' && draft && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (tool === 'poly') finish(); return; }
   if (draft && /^[0-9.]$/.test(e.key)) return $('size').focus();
   if (e.key === 'Backspace' && draft && draft.length > 1) { e.preventDefault(); draft.pop(); return drawDraft(); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sels.length) { e.preventDefault(); return removeSel(); }
   const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (arrow && sels.some(movable)) { e.preventDefault(); const d = e.shiftKey ? 1 : .1; return commit(() => sels.filter(movable).forEach((s) => shift(s, arrow[0] * d, arrow[1] * d))); }
-  const t = TOOLS.find((x) => x[2].toLowerCase() === k); if (t) return setTool(t[0]); if (k === 's') { snapOn = !snapOn; renderOptions(); }
+  const t = TOOLS.find((x) => x[2].toLowerCase() === k); if (t) return setTool(t[0]); if (k === 'e') return editShape(); if (k === 'g') return showPlanting(!planting); if (k === 's') { snapOn = !snapOn; renderOptions(); }
 });
 document.addEventListener('keyup', (e) => { if (e.key === ' ') space = false; });
 
 // ---- toolbar and options
 const TOOLS = [['select', 'Select', 'V', '<path d="M6 3l12 9-6 1-3 6z"/>'], ['rect', 'Rectangle', 'R', '<rect x="4" y="6" width="16" height="12"/>'], ['circle', 'Circle', 'C', '<circle cx="12" cy="12" r="8"/>'], ['ring', 'Ring', 'O', '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>'], ['poly', 'Polygon', 'P', '<path d="M4 9l8-5 8 6-3 10H7z"/>'], ['free', 'Freehand', 'F', '<path d="M4 16c3-10 6-10 7-4s5 5 9-5"/>'], ['tree', 'Tree', 'T', '<circle cx="12" cy="9" r="6"/><path d="M12 9v12"/>'], ['measure', 'Measure', 'M', '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l3 3M13 6l2 2"/>']];
 $('tools').append(...TOOLS.map(([id, name, key, d]) => { const b = button('', () => setTool(id)); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>${name}`; b.title = `${name} (${key})`; b.dataset.tool = id; return b; }));
-function setTool(t) { tool = t; cancel(); cursor = null; say(''); $$('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === t)); svg.classList.toggle('draw', t !== 'select'); if (t === 'tree') { side('guide'); renderGuide(tree); } renderOptions(); renderHandles(); }
-const seg = (label, items, value, fn) => { const d = h('div', 'seg', ...items.map(([v, t]) => { const b = button(t, () => fn(v)); b.setAttribute('aria-pressed', v === value); return b; })); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); return d; };
+function setTool(t) { tool = t; editNext = false; cancel(); cursor = null; say(''); $$('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === t)); svg.classList.toggle('draw', t !== 'select'); if (t === 'tree') { side('guide'); renderGuide(tree); } renderOptions(); renderHandles(); }
 function number(label, value, fn, { min = .1, max = 60, step: s = .5, unit: u = 'm', placeholder = '', optional } = {}) { const i = h('input'); Object.assign(i, { type: 'number', min, max, step: s, value: value ?? '', placeholder }); i.onchange = () => { if (optional && i.value === '') return fn(null); const v = parseFloat(i.value); if (!(v >= min && v <= max)) { i.value = value ?? ''; return say(`${label} must be from ${min} to ${max} ${u}.`); } value = v; fn(v); }; return h('label', '', label + ' ', i, ' ' + u); }
-let layersOpen = false;
+let layersOpen = false, editNext = false; const SHAPED = ['bed', 'area', 'building'];
+// Opens the outline of the selected shape. With nothing selected, it waits for the next click on one.
+function editShape() {
+  if (tool !== 'select') setTool('select'); const s = only(); editNext = false;
+  if (!SHAPED.includes(s?.kind)) { editNext = true; shapeBar(); return say('Click the bed, planting or building you want to edit.', true); }
+  if (lock[LIST[s.kind]]) return say('This layer is locked. Unlock it under Layers.');
+  if (!editable(s)) commit(() => { state.shapes[s.id] = { polys: copy(get(s).polys) }; }); side('spot'); shapeBar(); say('Drag a corner to move it, or a dot to add one.');
+}
+function shapeBar() { // the top bar while the Select tool is on
+  const s = only(), open = SHAPED.includes(s?.kind) && !!editable(s) && !lock[LIST[s.kind]], o = $('options'), had = o.contains(document.activeElement) ? document.activeElement.textContent : '', e = button('Edit shape', editShape); e.title = 'Change the outline of a bed, planting or building (E)'; e.setAttribute('aria-pressed', open || editNext);
+  const cut = button('Cut a hole', () => { mode = 'hole'; setTool('circle'); }); cut.disabled = !SHAPED.includes(s?.kind); o.replaceChildren(e, cut);
+  if (s?.kind === 'bed' && state.shapes[s.id]) o.append(button('Use the QGIS outline', () => commit(() => { delete state.shapes[s.id]; }))); if (had) [...o.children].find((b) => b.textContent === had)?.focus();
+}
 function renderOptions() {
   const o = $('options'), redo = (fn) => (v) => { fn(v); cancel(); renderOptions(); }; o.replaceChildren();
-  if (SHAPES.includes(tool)) { o.append(seg('Draw as', [['area', 'Planting'], ['building', 'Building'], ['hole', 'Cut a hole']], mode, redo((v) => { mode = v; }))); if (tool === 'rect') o.append(seg('Rectangle', [[false, 'Straight'], [true, 'Angled']], angled, redo((v) => { angled = v; })));
+  if (tool === 'select') shapeBar(); else if (SHAPES.includes(tool)) { o.append(seg('Draw as', [['area', 'Planting'], ['building', 'Building'], ['hole', 'Cut a hole'], ['edit', 'Edit shape']], mode, (v) => v === 'edit' ? editShape() : redo((x) => { mode = x; })(v))); if (tool === 'rect') o.append(seg('Rectangle', [[false, 'Straight'], [true, 'Angled']], angled, redo((v) => { angled = v; })));
     if (mode === 'area') o.append(combo('Plant', () => PLANTS, plant, (s) => { plant = s; renderGuide(s); })); if (mode === 'building') o.append(number('Height', buildHeight, (v) => { buildHeight = v; }, { max: 100 })); }
   else if (tool === 'tree') { o.append(combo('Tree', () => TREES, tree, pickTree), number('Height', treeHeight, (v) => { treeHeight = v; renderOptions(); }, { min: .5, max: 90 }), number('Crown', treeCrown, (v) => { treeCrown = v; }, { min: .3, optional: true, placeholder: m(treeHeight * tree.crown_ratio) }), seg('Place', [['one', 'One'], ['row', 'Row'], ['fill', 'Fill area']], treeMode, redo((v) => { treeMode = v; }))); if (treeMode !== 'one') o.append(number('Spacing', spacing, (v) => { spacing = v; }, { min: .5, max: 50 })); }
   const s = button('Snap', () => { snapOn = !snapOn; snapMark = null; renderOptions(); }); s.setAttribute('aria-pressed', snapOn); s.title = 'Snap to corners, middles and edges (S)';
   const lay = button('Layers', () => { layersOpen = !layersOpen; renderOptions(); }), pop = h('div', 'pop', lay); lay.setAttribute('aria-expanded', layersOpen);
   if (layersOpen) { const t = h('table'), box = (map, k, name) => { const i = h('input'); i.type = 'checkbox'; i.checked = map[k]; i.setAttribute('aria-label', name); i.onchange = () => { map[k] = i.checked; if (map === lock ? i.checked : !i.checked) sels = sels.filter((x) => (LIST[x.kind] || 'beds') !== k); render(); }; return i; }; t.append(h('tr', '', h('th', '', 'Layer'), h('th', '', 'Show'), h('th', '', 'Lock')));
     for (const [k, name] of [['pins', 'Findings'], ['trees', 'Trees'], ['buildings', 'Buildings'], ['areas', 'New planting'], ['beds', 'QGIS beds'], ['plan', 'Site plan']]) if (k !== 'plan' || D.plan) t.append(h('tr', '', h('td', '', name), h('td', '', box(show, k, 'Show ' + name)), h('td', '', ...(k in lock ? [box(lock, k, 'Lock ' + name)] : [])))); pop.append(h('div', '', t)); }
-  $('aids').replaceChildren(s, pop); hint();
+  const ps = button('Planting status', () => showPlanting(!planting)); ps.setAttribute('aria-pressed', planting); ps.title = 'Which beds are planted, and how urgent the rest are (G)';
+  $('aids').replaceChildren(ps, s, pop); hint();
 }
 document.addEventListener('pointerdown', (e) => { if (layersOpen && !e.target.closest('.pop')) { layersOpen = false; renderOptions(); } });
 function pickTree(s) { tree = s; treeHeight = s.start_height || 5; treeCrown = null; renderOptions(); renderGuide(s); }
@@ -390,14 +234,24 @@ function hint() {
     tree: { one: 'Click to place. Keep clicking for more, Esc to stop.', row: n ? 'Click where the row ends, or type its length.' : 'Click where the row starts.', fill: 'Click inside a planted area to fill it with trees.' }[treeMode], measure: n ? 'Click the second point.' : 'Click two points to measure between them.' }[tool] || '';
 }
 
+// ---- a plant that isn't in the list. It is kept on this computer, and sent to the phones.
+function addPlant(name, kind, done) {
+  const d = h('dialog', 'ask'), end = () => { d.close(); d.remove(); };
+  d.append(h('div', 'top', h('h2', '', 'New plant'), button('Close', end)), plantForm(name, kind, async (s, isNew) => {
+    end(); if (!isNew) { say(`${s.latin} is already in the list.`); return done(s); }
+    learn(s); mine([...mine(), s]); done(s); let r, j; try { r = await fetch('/plants', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s) }); j = await r.json(); if (!r.ok) throw Error(j.error); } catch { return say(D.live ? 'Added in this browser only. Open the main site with uv run run.py --site to keep it.' : 'Added in this browser.'); }
+    if (j.facts) { D.trefle[s.id] = j.facts; renderGuide(s); } say(j.note || `${s.latin} is added. Phones have it too.`);
+  })); d.oncancel = () => d.remove(); document.body.append(d); d.showModal();
+}
 // ---- species drop-down, used wherever a plant or tree is chosen
 let combos = 0;
 function combo(label, options, value, onpick) {
   const id = 'cb' + ++combos, input = h('input'), list = h('div', 'list'), root = h('div', 'combo', input, list), text = () => value ? `${value.latin} (${value.local})` : ''; let hot = 0, shown = [], typed = false;
   list.id = id; list.hidden = true; list.setAttribute('role', 'listbox'); for (const [k, v] of Object.entries({ role: 'combobox', 'aria-label': label, 'aria-expanded': 'false', 'aria-controls': id, 'aria-autocomplete': 'list', autocomplete: 'off', placeholder: 'Search Latin or local name' })) input.setAttribute(k, v); input.value = text();
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); typed = false; input.value = text(); }, choose = (s) => { value = s; close(); onpick(s); };
+  const newPlant = (name) => { const b = button(`Add “${name}” as a new plant`, () => { close(); input.blur(); addPlant(name, options()[0]?.kind === 'tree' && !options().some((s) => s.kind !== 'tree') ? 'round' : 'shrubs', (s) => { const ok = options().includes(s); if (ok) choose(s); else say(`${s.latin} is added, but it isn't a ${label.toLowerCase()}.`); }); }, 'new'); b.onmousedown = (e) => e.preventDefault(); return b; };
   const open = () => { const t = typed ? clean(input.value) : ''; shown = options().filter((s) => clean([s.latin, s.local, s.also].join(' ')).includes(t)); hot = Math.min(hot, Math.max(0, shown.length - 1));
-    list.replaceChildren(...(shown.length ? shown.map((s, i) => { const d = h('div', '', swatch(s), h('span', '', nameOf(s))); d.id = id + i; d.setAttribute('role', 'option'); d.setAttribute('aria-selected', i === hot); d.onmousedown = (e) => e.preventDefault(); d.onclick = () => choose(s); return d; }) : [h('p', 'soft', 'No match')])); list.hidden = false; input.setAttribute('aria-expanded', 'true'); if (shown.length) { input.setAttribute('aria-activedescendant', id + hot); list.children[hot].scrollIntoView({ block: 'nearest' }); } };
+    list.replaceChildren(...(shown.length ? shown.map((s, i) => { const d = h('div', '', swatch(s), h('span', '', nameOf(s))); d.id = id + i; d.setAttribute('role', 'option'); d.setAttribute('aria-selected', i === hot); d.onmousedown = (e) => e.preventDefault(); d.onclick = () => choose(s); return d; }) : []), ...(t && !shown.some((s) => clean(s.latin) === t || clean(s.local) === t) ? [newPlant(input.value.trim())] : [])); list.hidden = false; input.setAttribute('aria-expanded', 'true'); if (shown.length) { input.setAttribute('aria-activedescendant', id + hot); list.children[hot].scrollIntoView({ block: 'nearest' }); } };
   input.onfocus = () => { input.select(); hot = Math.max(0, options().indexOf(value)); open(); }; input.onclick = () => { if (list.hidden) open(); }; input.oninput = () => { typed = true; hot = 0; open(); }; input.onblur = close;
   input.onkeydown = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) return open(); hot = (hot + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % (shown.length || 1); open(); } else if (e.key === 'Enter' && !list.hidden && shown[hot]) { e.preventDefault(); choose(shown[hot]); } else if (e.key === 'Escape') { close(); input.blur(); } };
   return root;
@@ -405,23 +259,26 @@ function combo(label, options, value, onpick) {
 
 // ---- side panel
 function side(name) { $$('[data-side]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.side === name)); for (const k of ['todo', 'spot', 'guide']) $(k).hidden = k !== name; }
-const key = (p) => { const s = el('svg', { class: 'key', viewBox: '-10 -10 20 20', role: 'img', 'aria-label': D.priorities[p] }); s.append(el('path', { class: p + '-c', d: D.shapes[p] })); return s; };
-const named = (n) => { const s = NAMES.get(clean(n)); return s ? nameOf(s) : String(n); }, ACTION = { repair: 'Repair', clean: 'Clean', add: 'Add plants', prune: 'Prune', move: 'Move' };
-function job(f, full) { const d = h('div', '', h('span', '', h('b', '', ACTION[f.action] || f.action), full ? ' · ' + f.zone_name : ''), full ? h('span', '', named(f.plant)) : ''); if (f.to_zone) d.append(h('span', '', 'To ' + f.to_zone + ', ', named(f.to_plant))); d.append(h('span', 'soft', `Found ${f.found_at}, open ${Math.round(f.days_open)} ${Math.round(f.days_open) === 1 ? 'day' : 'days'}`));
-  const b = button('', () => { sels = [{ kind: 'bed', id: f.bed_id }]; if (tool !== 'select') setTool('select'); render(); goTo(bedPolys(BED.get(f.bed_id))); side('spot'); }, 'job'); b.append(key(f.priority), d); return b; }
+const spotOf = (f) => f.tree_id && state.trees.some((t) => t.id === f.tree_id) ? { kind: 'tree', id: f.tree_id } : { kind: 'bed', id: f.bed_id };
+const photoOf = (f) => { if (!f.photo || !fromPhones) return ''; return h('div', 'shots', ...f.photo.split(',').map((p) => { const a = h('a', 'shot'), i = h('img'); i.src = a.href = '/photo/' + p; i.alt = 'Photo of this finding'; i.loading = 'lazy'; a.target = '_blank'; a.append(i); return a; })); };
+function job(f, full) { const d = h('div', '', h('span', '', h('b', '', ACTION[f.action] || f.action), full ? ' · ' + f.zone_name : ''), full ? h('span', '', named(f.plant)) : ''); if (f.to_zone) d.append(h('span', '', 'To ' + f.to_zone + ', ', named(f.to_plant))); if (f.add_plant) d.append(h('span', '', named(f.add_plant))); if (f.note) d.append(h('span', '', f.note)); d.append(h('span', 'soft', foundText(f)));
+  const b = button('', () => { sels = [spotOf(f)]; if (tool !== 'select') setTool('select'); render(); if (sels[0].kind === 'tree') goNear(f.xy); else goTo(bedPolys(BED.get(f.bed_id))); side('spot'); }, 'job'); b.append(key(f.priority), d); return b; }
 function renderTodo() {
-  const box = $('todo'); box.replaceChildren(h('h2', '', 'Open findings')); const f = h('div', 'filters'); f.append(...Object.entries(D.priorities).map(([p, name]) => { const b = button('', () => { if (!hidden.delete(p)) hidden.add(p); renderTodo(); renderPins(); applyView(); }); b.append(key(p), `${name} ${FIND.filter((x) => x.priority === p).length}`); b.setAttribute('aria-pressed', !hidden.has(p)); return b; })); box.append(f);
+  const box = $('todo'); box.replaceChildren(h('h2', '', 'Open findings')); if (D.report) { const a = h('a', '', 'Report from a phone'); a.href = D.report; a.target = '_blank'; a.rel = 'noopener'; box.append(h('p', '', a), h('p', '', '\u00a0')); } const f = h('div', 'filters'); f.append(...Object.entries(D.priorities).map(([p, name]) => { const b = button('', () => { if (!hidden.delete(p)) hidden.add(p); renderTodo(); renderPins(); applyView(); }); b.append(key(p), `${name} ${FIND.filter((x) => x.priority === p).length}`); b.setAttribute('aria-pressed', !hidden.has(p)); return b; })); box.append(f);
   if (state.example) box.append(h('p', 'soft', 'The trees on the map are made-up examples. Open your QGIS tree layer to replace them.'), h('div', 'row', button('Remove example trees', () => { commit(() => { state.trees = []; state.example = false; }); renderTodo(); })), h('p', '', '\u00a0'));
   const rows = FIND.filter((x) => !hidden.has(x.priority)); box.append(...(rows.length ? rows.map((x) => job(x, true)) : [h('p', 'soft', FIND.length ? 'No findings with these priorities.' : 'Nothing open.')]));
+  if (!fromPhones) return; const now = TEAM.filter((w) => !w.left);
+  box.append(h('h3', '', `On site now: ${now.length}`), ...(TEAM.length ? TEAM.map((w) => h('p', w.left ? 'soft' : '', w.name + ' ', h('span', 'soft', w.left ? `${w.since} to ${w.left}` : `since ${w.since}`))) : [h('p', 'soft', 'No arrivals reported today.')]));
+  box.append(h('h3', '', 'Other work today'), ...(DONE.length ? DONE.map((w) => h('p', '', h('b', '', D.work[w.type]), ' · ' + w.zone, w.plant ? h('span', '', ', ', named(w.plant)) : '', h('span', 'soft', ` ${w.at}, ${w.people} ${w.people === 1 ? 'person' : 'people'}${w.minutes ? `, ${w.minutes} min` : ''}`))) : [h('p', 'soft', 'Nothing reported yet.')]));
 }
 const monthName = () => $('month').selectedOptions[0].textContent;
 function field(label, value, fn, { id, area } = {}) { const i = h(area ? 'textarea' : 'input'); if (id) i.id = id; if (area) i.rows = 2; i.value = value || ''; i.maxLength = area ? 500 : 80; i.onchange = () => fn(i.value.trim()); return h('label', 'field', label, i); }
 function amount(label, value, fn, min, max, s = .1) { const i = h('input'); Object.assign(i, { type: 'number', min, max, step: s, value: +(+value).toFixed(2) }); i.style.width = '100%'; i.onchange = () => { const v = parseFloat(i.value); if (!(v >= min && v <= max)) { i.value = +(+value).toFixed(2); return say(`${label} must be from ${min} to ${max}.`); } value = v; fn(v); }; return h('label', 'field', label, i); }
 function renderSpot() {
   const box = $('spot'); box.replaceChildren(); const add = (...n) => box.append(h('p', '', ...n)); sels = sels.filter((s) => get(s)); if (!sels.length) return void box.append(h('p', 'soft', 'Click a bed, tree, building or any spot on the map.'));
-  if (sels.length > 1) { const own = sels.filter((s) => LIST[s.kind]), kind = sels[0].kind; box.append(h('h2', '', `${sels.length} selected`)); const row = h('div', 'row', button('Duplicate', duplicate), button('Delete', removeSel)); if ((kind === 'area' || kind === 'building') && sels.every((s) => s.kind === kind)) row.prepend(button('Join into one', join)); if (own.length) box.append(row); return; }
-  const s = sels[0], o = get(s), change = (fn, keep) => commit(() => fn(get(s)), keep);
-  if (s.kind === 'tree') { const sp = speciesOf(o.species); box.append(h('h2', '', nameOf(sp))); if (o.unknown) add('The file had no known species for this tree.');
+  if (sels.length > 1) { const own = sels.filter((s) => LIST[s.kind]), kind = sels[0].kind; box.append(h('h2', '', `${sels.length} selected`)); if (sels.every((s) => s.kind === 'bed')) { box.append(h('p', 'soft', `${Math.round(sels.reduce((t, s) => t + get(s).area, 0)).toLocaleString('en')} m²`), markSelected()); return; } const row = h('div', 'row', button('Duplicate', duplicate), button('Delete', removeSel)); if ((kind === 'area' || kind === 'building') && sels.every((s) => s.kind === kind)) row.prepend(button('Join into one', join)); if (own.length) box.append(row); return; }
+  const s = sels[0], o = get(s), mine = FIND.filter((f) => s.kind === 'tree' ? f.tree_id === s.id : s.kind === 'bed' && f.bed_id === s.id && spotOf(f).kind === 'bed'), openHere = () => { if (mine.length) box.append(h('h3', '', 'Open findings'), ...mine.flatMap((f) => [job(f), photoOf(f)])); }, change = (fn, keep) => commit(() => fn(get(s)), keep);
+  if (s.kind === 'tree') { const sp = speciesOf(o.species); box.append(h('h2', '', nameOf(sp))); if (o.unknown) add('The file had no known species for this tree.'); openHere();
     box.append(h('div', 'field', 'Species', combo('Species', () => TREES, sp, (x) => { change((t) => { t.species = x.id; delete t.unknown; }); renderGuide(x); })), h('div', 'two', amount('Height in metres', o.height, (v) => change((t) => { t.height = v; }), .5, 90, .5), amount('Crown width in metres', crownOf(o) * 2, (v) => change((t) => { t.crown = v; }), .3, 60, .5)));
     add(h('span', 'soft', o.crown ? 'Crown width was measured.' : 'Crown width is estimated from height. Type a value if you measured it.')); box.append(h('div', 'row', button('Duplicate', duplicate), button('Delete', removeSel))); return; }
   const polys = s.kind === 'point' ? null : shapePolys(s), ed = s.kind === 'point' ? null : editable(s);
@@ -432,19 +289,19 @@ function renderSpot() {
     let now = null, v = polys ? hoursIn(polys) : hoursAt(s.p);
     if (polys) { now = speciesOf(s.kind === 'bed' ? bedPlant(o) : o.plant); box.append(h('h2', '', nameOf(now))); const m2 = s.kind === 'bed' && !state.shapes[o.id] ? o.area : areaOf(polys);
       add((s.kind === 'bed' ? o.zone + ' · ' : 'New planting · ') + (m2 < 100 ? m(m2) : Math.round(m2).toLocaleString('en')) + ' m²' + (now.spacing_cm ? ` · about ${Math.ceil(m2 / (now.spacing_cm / 100) ** 2).toLocaleString('en')} plants at ${now.spacing_cm} cm apart` : ''));
-      const open = s.kind === 'bed' ? FIND.filter((f) => f.bed_id === o.id) : []; if (open.length) box.append(h('h3', '', 'Open findings'), ...open.map((f) => job(f)));
+      openHere(); if (s.kind === 'bed') { const zone = D.beds.filter((b) => b.zone === o.zone); box.append(markSelected()); if (planting && zone.length > 1) box.append(button(`Select all ${zone.length} beds in ${o.zone}`, () => { sels = zone.map((b) => ({ kind: 'bed', id: b.id })); render(); }, 'link')); }
       box.append(h('div', 'field', 'Plant', combo('Plant', () => PLANTS, now, usePlant))); if (s.kind === 'bed' && state.swaps[o.id]) add(h('span', 'soft', 'In QGIS: ', nameOf(speciesOf(o.plant)))); } else box.append(h('h2', '', 'This spot'));
     if (v === null) add('Outside the mapped site.'); else { add(`${v.toFixed(1)} hours of direct sun a day in ${monthName()}: ${lightName(v)}.`); if (now?.sun) box.append(h('p', fits(now, v) ? 'ok' : 'bad', fits(now, v) ? 'The light suits this plant.' : v < now.sun[0] ? `Too shady. It needs at least ${now.sun[0]} hours.` : `Too sunny. It prefers ${now.sun[1]} hours or less.`));
       box.append(h('h3', '', 'Plants that suit this light'), h('div', 'fit', ...PLANTS.filter((x) => fits(x, v)).map((x) => { const b = button('', () => polys ? usePlant(x) : (renderGuide(x), side('guide'))); b.append(nameOf(x)); return b; }))); }
   }
   function usePlant(x) { plant = x; renderGuide(x); commit(() => { if (s.kind === 'bed') { if (x.id === o.plant) delete state.swaps[o.id]; else state.swaps[o.id] = x.id; } else get(s).plant = x.id; }); }
   if (s.kind === 'point') return;
-  if (!ed) return void box.append(h('div', 'row', button('Reshape this bed', () => commit(() => { state.shapes[o.id] = { polys: copy(o.polys) }; }))), h('p', 'soft', 'Your QGIS file stays as it is.'));
+  if (!ed) return void box.append(h('p', 'soft', 'To change the outline, choose Edit shape above the map. Your QGIS file stays as it is.'));
   box.append(h('h3', '', 'Shape')); const f = ed.form, form = (x) => commit(() => { const e2 = editable(s); setForm(e2, { ...e2.form, ...x }); });
   if (f?.type === 'rect') box.append(h('div', 'two', amount('Width in metres', f.w, (v) => form({ w: v }), .3, 1000), amount('Depth in metres', f.h, (v) => form({ h: v }), .3, 1000))); else if (f) box.append(h('div', 'two', amount(f.q ? 'Outer radius' : 'Radius', f.r, (v) => form({ r: v }), f.q ? r2(f.q + .1) : .3, 500), ...(f.q ? [amount('Inner radius', f.q, (v) => form({ q: v }), .1, r2(f.r - .1))] : [])));
   else add(h('span', 'soft', 'Drag a corner to move it, or a dot to add one. Double-click a corner to remove it. Zoom in if corners are close together.'));
   const row = h('div', 'row'), edit = (fn) => () => commit(() => fn(editable(s))); if (s.kind !== 'bed') row.append(button('Duplicate', duplicate)); if (!f || f.type === 'rect') row.append(button('Rotate 90°', edit((x) => rotate(x, Math.PI / 2))), button('Mirror left–right', edit((x) => mirror(x, 'x'))), button('Mirror up–down', edit((x) => mirror(x, 'y')))); if (f) row.append(button('Edit corners', edit((x) => { delete x.form; })));
-  row.append(button('Cut a hole', () => { mode = 'hole'; setTool('circle'); }), s.kind === 'bed' ? button('Use the QGIS outline', () => commit(() => { delete state.shapes[o.id]; })) : button('Delete', removeSel)); box.append(row);
+  if (s.kind !== 'bed') row.append(button('Delete', removeSel)); if (row.children.length) box.append(row);
 }
 function renderGuide(s) {
   const g = $('guide'); g.replaceChildren(); if (tool === 'tree') { const p = h('div', 'palette'); p.append(...TREES.map((t) => { const b = button('', () => pickTree(t)); b.append(swatch(t), t.local); b.title = t.latin; b.setAttribute('aria-pressed', t === tree); return b; })); g.append(h('h2', '', 'Choose a tree'), p); } else g.append(h('div', 'field', 'Look up', combo('Look up', () => [...PLANTS, ...TREES], s, renderGuide)), h('p', '', '\u00a0'));
@@ -454,6 +311,19 @@ function renderGuide(s) {
   const t = D.trefle[s.id]; if (t) { g.append(h('h3', '', 'From Trefle')); const facts = Object.entries(t.facts); g.append(...(facts.length ? facts.map(([k, v]) => h('p', '', h('span', 'soft', k + ': '), String(v))) : [h('p', 'soft', 'Trefle knows this species but has no details for it.')]), h('p', 'soft', 'Data: ', link('Trefle.io', t.url), ' (CC-BY-4.0)')); }
 }
 
+// ---- planting status on this site. On localhost it is saved in the same database the phones use.
+const MARKS = 'planting-' + D.name; let marking = 0; if (!D.live) { try { PLANTING = { ...PLANTING, ...JSON.parse(localStorage.getItem(MARKS)) }; } catch { /* only the marks in the page */ } }
+function showPlanting(on) { planting = on; if (on) show.beds = true; renderOptions(); render(); if (on && !sels.some((s) => s.kind === 'bed')) say('Shift-click marks several beds at once.'); }
+async function mark(ids, status, priority) {
+  const before = PLANTING; PLANTING = { ...PLANTING }; for (const id of ids) { if (status === 'unset') delete PLANTING[id]; else PLANTING[id] = { status, priority }; } const now = PLANTING; render();
+  if (!D.live) { try { localStorage.setItem(MARKS, JSON.stringify(Object.fromEntries(D.beds.map((b) => [b.id, PLANTING[b.id] || null])))); } catch { /* full */ } return say('Kept in this browser.'); }
+  marking++; try {
+    if (location.protocol === 'file:') throw Error('Not saved. Open the main site with uv run run.py --site to mark beds.');
+    const r = await fetch('/planting', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ beds: ids, status, priority }) }), j = await r.json(); if (!r.ok) throw Error(j.error); say(ids.length > 1 ? `${ids.length} beds marked.` : 'Saved.');
+  } catch (e) { if (PLANTING === now) PLANTING = before; render(); say(e instanceof TypeError || e instanceof SyntaxError ? 'Not saved: the local site has stopped.' : e.message); } finally { marking--; }
+}
+const markSelected = () => { const ids = sels.filter((s) => s.kind === 'bed').map((s) => s.id); return plantingBox(ids, (status, priority) => mark(ids, status, priority)); };
+
 // ---- files
 const feature = (type, coordinates, properties) => ({ type: 'Feature', geometry: { type, coordinates }, properties }), names = (id) => { const s = speciesOf(id); return { species_id: s.id, species_la: s.latin, species_lo: s.local }; };
 const outline = (polys, props) => { const c = polys.map((poly) => poly.map((r) => [...r, r[0]].map(toLL))); return feature(c.length > 1 ? 'MultiPolygon' : 'Polygon', c.length > 1 ? c : c[0], props); }, formLL = (f) => f ? { form: JSON.stringify({ ...f, c: toLL(f.c) }) } : {};
@@ -462,7 +332,37 @@ function exportDesign() { return { type: 'FeatureCollection', features: [
   ...state.areas.map((a) => outline(a.polys, { layer: 'new_planting', uid: a.id, area_m2: +areaOf(a.polys).toFixed(1), ...names(a.plant), ...formLL(a.form) })),
   ...(state.example ? [] : state.trees.map((t) => feature('Point', toLL([t.x, t.y]), { layer: 'tree', uid: t.id, height: t.height, crown: t.crown || null, ...names(t.species) }))),
   ...state.buildings.map((b) => outline(b.polys, { layer: 'building', uid: b.id, name: b.name, identifier: b.code, description: b.note, height: b.height, ...formLL(b.form) }))] }; }
-$('save').onclick = () => { const a = h('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(exportDesign())], { type: 'application/geo+json' })); a.download = 'design.geojson'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$('download').onclick = () => { const a = h('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(exportDesign())], { type: 'application/geo+json' })); a.download = 'design.geojson'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+// Save puts new beds, new outlines and new plants into the real map. The server keeps a copy of the old map first.
+const zoneNear = (polys) => { const p = middle(polys); let best = null, far = Infinity; for (const b of D.beds) { let d = inPolys(b.polys, p) ? 0 : Infinity; if (d) for (const poly of b.polys) { const r = poly[0]; for (let i = 0; i < r.length; i++) d = Math.min(d, dist(p, nearestOn(p, r[i], r[(i + 1) % r.length]))); } if (d < far) { far = d; best = b.zone; } } return best; };
+const onTop = (a) => { const box = boxOf(a.polys), hit = []; for (const b of D.beds) { const c = boxOf(b.polys); if (c[0] > box[2] || c[2] < box[0] || c[1] > box[3] || c[3] < box[1]) continue; let s = 0; try { s = areaOf(clip('intersection', a.polys, bedPolys(b))); } catch { /* an outline that crosses itself */ } if (s > .1 * areaOf(a.polys) && s > .5) hit.push([s, b]); } return hit.sort((x, y) => y[0] - x[0])[0]; };
+function saveMap() {
+  if (location.protocol === 'file:') return say('Open the main site with uv run run.py --site to save to the real map.');
+  const outlines = D.beds.filter((b) => state.shapes[b.id]), plants = D.beds.filter((b) => state.swaps[b.id] && state.swaps[b.id] !== b.plant);
+  if (!state.areas.length && !outlines.length && !plants.length) return say('There are no new or changed beds to save. Trees and buildings stay in this browser.');
+  const d = h('dialog', 'ask wide'), end = () => { d.close(); d.remove(); }, zones = [...new Set(D.beds.map((b) => b.zone))].sort(), rows = [], list = h('div', 'rows'), n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const zonePick = (value, label) => { const s = h('select'); s.setAttribute('aria-label', label); const fill = (v) => { s.replaceChildren(...zones.map((z) => new Option(z)), new Option('New zone…', '+')); s.value = v; }; fill(value); let was = value; s.onchange = () => { if (s.value === '+') { const t = (prompt('Name of the new zone') || '').trim(), z = t && t[0].toUpperCase() + t.slice(1).toLowerCase(); if (z && !zones.includes(z)) zones.push(z); fill(z || was); } was = s.value; s.onpick?.(); }; s.set = (z) => { fill(z); was = z; }; return s; };
+  const tick = (label) => { const i = h('input'); i.type = 'checkbox'; i.checked = true; i.setAttribute('aria-label', label); return i; };
+  // A small map in each row, so beds with the same plant can be told apart.
+  const all4 = boxOf([...D.beds, ...state.areas].flatMap((b) => b.polys)), pad = 12, mini = el('path', { id: 'mini-beds', d: D.beds.map((b) => pathOf(b.polys)).join(''), fill: '#8d9c86', 'fill-rule': 'evenodd' }), box4 = [all4[0] - pad, all4[1] - pad, all4[2] - all4[0] + 2 * pad, all4[3] - all4[1] + 2 * pad];
+  const where = (a) => { const v = el('svg', { class: 'where', viewBox: box4.join(' '), 'aria-hidden': 'true' }), [x, y] = middle(a.polys); v.append(rows.length === 1 ? mini : el('use', { href: '#mini-beds' }), el('path', { d: pathOf(a.polys), fill: '#d70015' }), el('circle', { cx: x, cy: y, r: box4[2] / 22, fill: 'none', stroke: '#d70015', 'stroke-width': box4[2] / 90 })); return v; };
+  state.areas.forEach((a, i) => { const s = speciesOf(a.plant), t = tick(`Save ${s.latin}`), z = zonePick(zoneNear(a.polys), `Zone of ${s.latin}`), info = h('div', '', nameOf(s), h('p', 'soft', `${Math.round(areaOf(a.polys)).toLocaleString('en')} m²`)), over = onTop(a); if (over) info.append(h('p', 'bad', `Lies on top of ${speciesOf(bedPlant(over[1])).latin}, so that ground would count twice.`)); rows.push({ a, t, z }); list.append(h('div', 'bedrow', t, where(a), info, z)); });
+  d.append(h('div', 'top', h('h2', '', 'Save to the real map'), button('Close', end)));
+  if (rows.length) { const all = zonePick(rows[0].z.value, 'Zone for all new beds'); all.onpick = () => rows.forEach((r) => r.z.set(all.value)); all.prepend(new Option('Set all to…', '')); all.value = ''; d.append(h('p', '', `${n(rows.length, 'new bed')}. The zone is a guess from the nearest bed, so check it.`), rows.length > 1 ? h('label', 'field', 'Zone for all new beds', all) : '', list); }
+  const group = (beds, one, many) => { if (!beds.length) return null; const t = tick(many); d.append(h('label', 'bedrow', t, h('div', '', `${beds.length} ${beds.length === 1 ? one : many}`, h('p', 'soft', [...new Set(beds.map((b) => b.zone))].join(', '))))); return t; };
+  const o = group(outlines, 'changed outline', 'changed outlines'), p = group(plants, 'changed plant', 'changed plants'), msg = h('p', 'soft', 'The old map is kept in data/real/backups. Trees and buildings stay in this browser.'), go = button('Save to the real map', null, 'main'); msg.setAttribute('role', 'status');
+  go.onclick = async () => {
+    const add = rows.filter((r) => r.t.checked), deg = (polys) => polys.map((poly) => poly.map((r) => r.map(toLL))), change = {}; if (o?.checked) for (const b of outlines) change[b.id] = { id: b.id, polys: deg(state.shapes[b.id].polys) }; if (p?.checked) for (const b of plants) change[b.id] = { ...change[b.id], id: b.id, plant: state.swaps[b.id] };
+    if (!add.length && !Object.keys(change).length) return void (msg.textContent = 'Nothing is ticked.'); go.disabled = true; msg.textContent = 'Saving. This can take half a minute…';
+    try {
+      const r = await fetch('/beds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ add: add.map(({ a, z }) => ({ id: a.id, polys: deg(a.polys), plant: a.plant, zone: z.value })), change: Object.values(change) }) }), j = await r.json(); if (!r.ok) throw Error(j.error);
+      const gone = new Set(add.map((x) => x.a.id)); state.areas = state.areas.filter((a) => !gone.has(a.id)); for (const c of Object.values(change)) { if (c.polys) delete state.shapes[c.id]; if (c.plant) delete state.swaps[c.id]; } past = []; future = []; store();
+      try { sessionStorage.setItem('saved-beds', JSON.stringify({ ids: j.added, text: [add.length ? `${n(add.length, 'bed')} added` : '', Object.keys(change).length ? `${n(Object.keys(change).length, 'bed')} changed` : ''].filter(Boolean).join(', ') + '. Publish to update the phones. ' + j.note })); } catch { /* only the message */ } location.reload();
+    } catch (e) { go.disabled = false; msg.textContent = e instanceof TypeError || e instanceof SyntaxError ? 'Not saved: the local site has stopped. Your drawings are still here.' : e.message; }
+  };
+  d.append(msg, h('div', 'end', go)); d.oncancel = () => d.remove(); document.body.append(d); d.showModal();
+}
+$('save').onclick = saveMap; $('save').hidden = !D.own_map;
 const first = (p, keys) => { for (const k of keys) if (p[k] !== undefined && p[k] !== null && p[k] !== '') return p[k]; };
 function readTrees(features) {
   const out = [], used = new Set(), bad = { place: 0, height: 0, species: 0 };
@@ -500,8 +400,21 @@ $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(fut
 $$('[data-page]').forEach((b) => b.onclick = () => { const map = b.dataset.page === 'map'; $$('[data-page]').forEach((x) => x.setAttribute('aria-pressed', x === b)); $('page-map').hidden = !map; $('page-reports').hidden = map; $$('.acts').forEach((a) => { a.style.visibility = map ? '' : 'hidden'; }); if (map) applyView(); });
 $$('[data-side]').forEach((b) => b.onclick = () => side(b.dataset.side)); $$('[data-shade]').forEach((b) => b.onclick = () => { shade = b.dataset.shade; $$('[data-shade]').forEach((x) => x.setAttribute('aria-pressed', x === b)); renderShade(); });
 $('time').oninput = renderShade; 'January February March April May June July August September October November December'.split(' ').forEach((n, i) => $('month').append(new Option(n, i))); $('month').value = new Date().getMonth(); $('month').onchange = () => { renderShade(); renderSpot(); };
+// On localhost, findings come straight from the phones. Opened as a file, the page shows the last daily run.
+let fromPhones = false, TEAM = [], DONE = [];
+async function fetchOpen() {
+  try {
+    const r = await fetch('/open.json'), j = await r.json(); if (!r.ok) throw Error(j.error); fromPhones = true; (j.species || []).forEach(learn); if (!marking && j.planting) { PLANTING = j.planting; renderBeds(); } TEAM = j.team || []; DONE = j.work || []; FIND.splice(0, FIND.length, ...j.findings.filter((f) => BED.has(f.bed_id)).map(placed)); renderTodo(); renderPins(); applyView(); if (!$('spot').contains(document.activeElement)) renderSpot();
+    $('note').textContent = `Findings from phones, updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }).replace(':', '.')}`;
+  } catch (e) { $('note').textContent = (fromPhones ? 'Not up to date: ' : 'Showing the last daily run: ') + (e instanceof TypeError || e instanceof SyntaxError ? 'the local site has stopped. Start it again with uv run run.py --site' : e.message); }
+}
 let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* start fresh */ }
-if (saved?.trees && !(D.trees && saved.example)) state = upgrade(saved);
+if (saved?.trees && D.trees && saved.example) { state = upgrade(saved); state.trees = readTrees(D.trees.features)[0]; state.example = false; } // keep what was drawn, replace the example trees
+else if (saved?.trees) state = upgrade(saved);
 else { if (D.trees) state.trees = readTrees(D.trees.features)[0]; else { state.example = true; state.trees = D.examples.map((t) => { const [x, y] = toXY(t.lon, t.lat); return { id: uid(), x: r2(x), y: r2(y), species: t.species, height: t.height }; }); } if (D.design) { try { load(JSON.stringify(D.design)); past = []; } catch { say('data/real/design.geojson could not be read.'); } } }
-renderGuide(plant); setTool('select'); renderTodo(); render(); // When the map changes size, keep its scale and centre.
+state.areas = state.areas.filter((a) => !BED.has(a.id)); // saved to the real map from another tab
+renderGuide(plant); setTool('select'); renderTodo(); render();
+try { const done = JSON.parse(sessionStorage.getItem('saved-beds')); sessionStorage.removeItem('saved-beds'); if (done) { sels = done.ids.filter((id) => BED.has(id)).map((id) => ({ kind: 'bed', id })); if (sels.length) { side('spot'); showPlanting(true); } say(done.text, true); } } catch { /* nothing to tell */ }
+// When the map changes size, keep its scale and centre.
 let size = null; new ResizeObserver(() => { const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return; if (size && (size[0] !== r.width || size[1] !== r.height)) { const k = Math.max(view[2] / size[0], view[3] / size[1]); view = [view[0] + view[2] / 2 - k * r.width / 2, view[1] + view[3] / 2 - k * r.height / 2, k * r.width, k * r.height]; } size = [r.width, r.height]; applyView(); }).observe(svg);
+if (D.live && location.protocol !== 'file:') { fetchOpen(); setInterval(fetchOpen, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchOpen(); }); }

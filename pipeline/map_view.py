@@ -5,6 +5,8 @@ import math
 
 from .config import BASEMAP_FILE, MAP_DIR
 
+WORK = {"water": "Watered", "prune": "Pruned", "clean": "Cleaned", "mow": "Mowed", "weed": "Weeded", "feed": "Fertilised",
+        "plant": "Planted", "repair": "Repaired", "other": "Other"}
 PRIORITIES = {"critical": "Critical", "necessary": "Necessary", "note": "Note"}
 # Shape as well as colour, so the priorities can be told apart without colour.
 SHAPES = {"critical": "M0,-9L9,7H-9Z", "necessary": "M0,-9L9,0L0,9L-9,0Z", "note": "M-7,0A7,7 0 1 0 7,0A7,7 0 1 0 -7,0Z"}

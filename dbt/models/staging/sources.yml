@@ -8,5 +8,8 @@ sources:
       - name: findings
       - name: reports
       - name: waterings
+      - name: work
+      - name: attendance
+      - name: planting
       - name: budgets
       - name: weather

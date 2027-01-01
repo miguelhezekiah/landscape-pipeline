@@ -34,9 +34,14 @@ MAP_DIR = ROOT / "data" / SITE
 MAP_FILE = MAP_DIR / "map.geojson"
 BASEMAP_FILE = MAP_DIR / "basemap.json"
 
-# On your own map, made-up records are used until data/real/findings.csv exists.
-RECORDS_MADE_UP = not (MY_MAP and (MAP_DIR / "findings.csv").exists())
-RECORDS_DIR = MAP_DIR / "made-up" if MY_MAP and RECORDS_MADE_UP else MAP_DIR
+# The reporting site for phones. Its records are only read for your own map, and never leave this computer.
+REPORT_SITE = os.getenv("REPORT_SITE", "").rstrip("/")
+SUPABASE_URL, SUPABASE_KEY = os.getenv("SUPABASE_URL", "").rstrip("/"), os.getenv("SUPABASE_KEY", "")
+FROM_PHONES = MY_MAP and bool(SUPABASE_URL and SUPABASE_KEY)
+
+# On your own map, made-up records are used until phones are connected or data/real/findings.csv exists.
+RECORDS_MADE_UP = not (FROM_PHONES or MY_MAP and (MAP_DIR / "findings.csv").exists())
+RECORDS_DIR = MAP_DIR / "from-phones" if FROM_PHONES else MAP_DIR / "made-up" if MY_MAP and RECORDS_MADE_UP else MAP_DIR
 
 LAKE = ROOT / "data" / "lake" / SITE  # raw copies, unless they are kept in the cloud (see store.py)
 DB_PATH = ROOT / ("my-landscape.duckdb" if MY_MAP else "landscape.duckdb")

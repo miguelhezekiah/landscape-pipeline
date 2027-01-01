@@ -2,7 +2,8 @@
 
 The newest days are often empty at the source, so every run asks again for the week before it.
 With made-up records, made-up weather fills in when the service can't be reached. Those rows say so, and are
-replaced as soon as the service answers. With real records a failed request stops the run, and Dagster tries again.
+replaced as soon as the service answers. With real records a failed request stops the run if a day has no
+weather yet, and Dagster tries again.
 """
 import json
 import random
@@ -53,16 +54,16 @@ def window(start, known):
 
 
 def collect(start, end):
-    known = known_days("weather")
+    known, wanted = known_days("weather"), days(start, end)
     start = window(start, known)
     found = fetch(start, end)
-    if found is None and not RECORDS_MADE_UP:
+    if found is None and not RECORDS_MADE_UP and not known.issuperset(wanted):
         raise Offline("Open-Meteo can't be reached.")
     counts = {}
     with duckdb.connect() as con, writing(con, "weather") as write:
         con.execute("create table w (weather_date varchar, rain_mm varchar, temp_c varchar, et0_mm varchar, source varchar)")
         for day in days(start, end):
-            row = made_up(day) if found is None else found.get(day.isoformat())
+            row = found.get(day.isoformat()) if found is not None else made_up(day) if RECORDS_MADE_UP else None
             ready = row is not None and None not in row
             if day in known and (found is None or not ready):
                 continue  # keep what an earlier run found

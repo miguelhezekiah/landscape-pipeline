@@ -4,7 +4,7 @@ import random
 from html import escape
 
 from . import map_view, reports, species
-from .config import MAP_DIR, MY_MAP, PAGE, ROOT, TREFLE_FILE
+from .config import MAP_DIR, MY_MAP, PAGE, REPORT_SITE, ROOT, TREFLE_FILE
 from .site_map import point_inside, read_beds
 
 WEB = ROOT / "pipeline" / "web"
@@ -25,24 +25,43 @@ def optional(path):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
-def main():
-    beds, report = read_beds(), reports.build()
+def map_data():
+    """What both sites draw: beds, trees and species, with the same permanent IDs."""
+    beds = read_beds()
     origin = map_view.Origin(beds)
+    if MY_MAP:  # drawings in the browser are kept in metres from this point, so it has to stay where it was the first time
+        fixed = optional(MAP_DIR / "origin.json")
+        if fixed:
+            origin = map_view.Origin([{"lon": fixed[0], "lat": fixed[1]}])
+        else:
+            (MAP_DIR / "origin.json").write_text(json.dumps([origin.lon, origin.lat]), encoding="utf-8")
     trees = optional(MAP_DIR / "trees.geojson")
-    data = {
+    return beds, trees, {
         "origin": [origin.lon, origin.lat],
         "name": "my-site" if MY_MAP else "sample",
-        "species": species.SPECIES,
-        "trefle": optional(TREFLE_FILE) or {},
+        "species": species.everything(),
         "beds": [{"id": b["bed_id"], "zone": b["zone_name"], "plant": (species.find(b["plant"]) or {"id": b["plant"]})["id"],
                   "area": b["area_m2"], "polys": [[[origin.xy(*p) for p in (ring[:-1] if ring[0] == ring[-1] else ring)] for ring in poly]
                                                   for poly in b["polygons"]]} for b in beds],
-        "findings": report["findings"],
         "priorities": map_view.PRIORITIES,
+        "work": map_view.WORK,
         "shapes": map_view.SHAPES,
+        "trees": trees,
+    }
+
+
+def main():
+    report = reports.build()
+    beds, trees, data = map_data()
+    data |= {
+        "trefle": optional(TREFLE_FILE) or {},
+        "findings": report["findings"],
+        "planting": report["planting"],
+        "live": report["from_phones"],
+        "own_map": MY_MAP,
+        "report": REPORT_SITE if report["from_phones"] else "",
         "plan": map_view.site_plan(),
         "examples": [] if trees else example_trees(beds),
-        "trees": trees,
         "design": optional(MAP_DIR / "design.geojson"),
     }
     note = f"Made-up data: {' and '.join(report['made_up'])}." if report["made_up"] else ""
@@ -51,7 +70,7 @@ def main():
         "<!--REPORTS-->": report["html"], "<!--NOTE-->": escape(note), "<!--PERIOD-->": escape(report["period"]),
         "/*CSS*/": (WEB / "app.css").read_text(encoding="utf-8"),
         "/*CLIP*/": (WEB / "vendor" / "polygon-clipping.umd.min.js").read_text(encoding="utf-8"),
-        "/*JS*/": (WEB / "app.js").read_text(encoding="utf-8"),
+        "/*JS*/": "".join((WEB / f).read_text(encoding="utf-8") for f in ("map.js", "app.js")),
         "/*DATA*/": json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"),
     }.items():
         page = page.replace(mark, text, 1)

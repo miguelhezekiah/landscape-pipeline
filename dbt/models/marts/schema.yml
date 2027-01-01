@@ -39,12 +39,29 @@ models:
   - name: mart_zone_month
     description: Effort, water, plants and cost per zone and month.
     columns:
-      - {name: budget_idr, data_tests: [not_null]}
+      - name: budget_idr # real sites may not have a budget yet
+        data_tests:
+          - not_null: {config: {severity: "{{ 'error' if env_var('RECORDS_MADE_UP', '1') == '1' else 'warn' }}"}}
+  - name: mart_team_daily
+    description: People on site and reported hours per day.
+    columns:
+      - {name: day, data_tests: [unique, not_null]}
   - name: mart_nursery_daily
     description: Running polybag stock.
     columns:
       - {name: day, data_tests: [unique, not_null]}
 
+  - name: mart_planting_status
+    description: One row per bed with its planting status now.
+    columns:
+      - {name: bed_id, data_tests: [unique, not_null]}
+      - name: status
+        data_tests:
+          - accepted_values: {arguments: {values: [planted, not_planted, not_marked]}}
+      - name: priority
+        data_tests:
+          - accepted_values: {arguments: {values: [critical, necessary, note]}}
+          - not_null: {config: {where: "status = 'not_planted'"}}
 unit_tests:
   - name: rain_covers_need_only_when_it_is_enough
     description: A dry spell, enough rain, and a missing weather day give false, true and unknown.
@@ -89,3 +106,23 @@ unit_tests:
       rows:
         - {bed_id: a, open_findings: 2, status: necessary}
         - {bed_id: b, open_findings: 0, status: fine}
+  - name: newest_planting_mark_wins
+    description: The newest mark of a bed counts, and a cleared mark is the same as none.
+    model: mart_planting_status
+    given:
+      - input: ref('dim_beds')
+        rows:
+          - {bed_id: a}
+          - {bed_id: b}
+          - {bed_id: c}
+      - input: ref('stg_planting')
+        rows:
+          - {mark_id: "1", bed_id: a, status: not_planted, priority: critical, marked_at: "2026-12-01 08:00:00"}
+          - {mark_id: "2", bed_id: a, status: planted, priority: null, marked_at: "2026-12-05 08:00:00"}
+          - {mark_id: "3", bed_id: b, status: planted, priority: null, marked_at: "2026-12-01 08:00:00"}
+          - {mark_id: "4", bed_id: b, status: unset, priority: null, marked_at: "2026-12-02 08:00:00"}
+    expect:
+      rows:
+        - {bed_id: a, status: planted, priority: null}
+        - {bed_id: b, status: not_marked, priority: null}
+        - {bed_id: c, status: not_marked, priority: null}

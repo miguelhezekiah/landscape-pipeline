@@ -49,6 +49,39 @@ def write(name, rows):
         w.writerows(rows)
 
 
+def team(beds):
+    """Work without a finding, and who was on site. A separate dice, so the other records stay the same."""
+    rng, work, attendance = random.Random(7), [], []
+    zones = sorted({b["zone_id"] for b in beds})
+    for i, day in enumerate(days(FIRST_DAY, yesterday())):
+        at = lambda hour: datetime.combine(day, time(hour, rng.randrange(60)))
+        for n in range(1, 7):
+            if rng.random() < (0.85 if day.weekday() < 6 else 0.3):
+                attendance.append({"attendance_id": f"{day}-worker-{n}", "arrived_at": at(7), "worker_id": f"worker-{n}", "left_at": at(16)})
+        for k, zone in enumerate(zones):
+            kind = "clean" if (i + k) % 2 == 0 else "mow" if (i + k) % 7 == 1 else "weed" if (i + k) % 5 == 0 else None
+            if kind:
+                work.append({"work_id": new_id(rng), "done_at": at(10), "work_type": kind, "zone_id": zone, "bed_id": "", "people": rng.choice([1, 2, 3]),
+                             "minutes": rng.choice([30, 45, 60, 90]), "litres": 0, "polybags_made": 0, "nursery_plants_used": 0,
+                             "plants_bought": 0, "purchase_cost_idr": 0, "photo": ""})
+    return work, attendance
+
+
+def planting(beds):
+    """Most beds are planted over the weeks, the rest wait with an urgency, and a few aren't marked."""
+    rng, rows = random.Random(5), []
+    span = (yesterday() - FIRST_DAY).days
+    for bed in beds:
+        if rng.random() < .1:
+            continue
+        add = lambda after, status, priority: rows.append({"mark_id": new_id(rng), "marked_at": datetime.combine(FIRST_DAY + timedelta(days=after), time(8, rng.randrange(60))),
+                                                           "bed_id": bed["bed_id"], "status": status, "priority": priority})
+        add(0, "not_planted", rng.choice(["critical", "necessary", "necessary", "note"]))
+        if rng.random() < .6:
+            add(rng.randint(1, max(1, span)), "planted", "")
+    return sorted(rows, key=lambda r: r["marked_at"])
+
+
 def main():
     rng, beds = random.Random(42), read_beds()
     findings, reports, waterings = [], [], []
@@ -64,9 +97,9 @@ def main():
             others = [b["bed_id"] for b in beds if b["bed_id"] != bed["bed_id"]]
             lon, lat = point_inside(bed["polygons"], rng)
             n = new_id(rng)
-            findings.append({"finding_id": n, "found_at": at(7), "bed_id": bed["bed_id"], "priority": priority,
+            findings.append({"finding_id": n, "found_at": at(7), "bed_id": bed["bed_id"], "tree_id": "", "priority": priority,
                              "action": action, "to_bed_id": rng.choice(others) if action == "move" else "",
-                             "lat": round(lat, 7), "lon": round(lon, 7), "photo": f"photos/{n}.jpg"})
+                             "lat": round(lat, 7), "lon": round(lon, 7), "photo": f"photos/{n}.jpg", "note": "", "add_plant": ""})
             waiting.append((day + timedelta(days=rng.randint(*DAYS_TO_DO[priority])), findings[-1], bed))
 
         # 3. Do it and report back.
@@ -101,6 +134,7 @@ def main():
 
     budgets = [{"month": m, "zone_id": z, "budget_idr": round(c * rng.uniform(.85, 1.35) / 50_000) * 50_000}
                for (m, z), c in sorted(cost.items())]
-    for name, rows in dict(findings=findings, reports=reports, waterings=waterings, budgets=budgets).items():
+    work, attendance = team(beds)
+    for name, rows in dict(findings=findings, reports=reports, waterings=waterings, budgets=budgets, work=work, attendance=attendance, planting=planting(beds)).items():
         write(name, rows)
         print(f"  {name}: {len(rows)} made-up rows")

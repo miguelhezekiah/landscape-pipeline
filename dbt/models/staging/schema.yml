@@ -7,6 +7,29 @@ models:
         data_tests:
           - unique
           - relationships: {arguments: {to: ref('stg_findings'), field: finding_id}}
+  - name: stg_work
+    columns:
+      - {name: work_id, data_tests: [unique, not_null]}
+      - name: zone_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('stg_zones'), field: zone_id}}
+      - name: work_type
+        data_tests:
+          - accepted_values: {arguments: {values: [water, prune, clean, mow, weed, feed, plant, repair, other]}}
+  - name: stg_attendance
+    columns:
+      - {name: attendance_id, data_tests: [unique, not_null]}
+      - {name: arrived_at, data_tests: [not_null]}
+  - name: stg_planting
+    columns:
+      - {name: mark_id, data_tests: [unique, not_null]}
+      - name: bed_id
+        data_tests:
+          - relationships: {arguments: {to: ref('stg_beds'), field: bed_id}}
+      - name: status
+        data_tests:
+          - accepted_values: {arguments: {values: [planted, not_planted, unset]}}
   - name: stg_weather
     columns:
       - {name: weather_date, data_tests: [unique, not_null]}

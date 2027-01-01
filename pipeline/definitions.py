@@ -11,11 +11,12 @@ from datetime import date
 import dagster as dg
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
-from . import lake, load, page, sample, site_map, weather
-from .config import DAGSTER_DIR, DB_PATH, DBT_DIR, FIRST_DAY, MAP_FILE, MY_MAP, RECORDS_DIR, RECORDS_MADE_UP, TIMEZONE, WAREHOUSE, Offline, Stop
+from . import lake, load, page, phones, sample, site_map, weather
+from .config import DAGSTER_DIR, DB_PATH, DBT_DIR, FIRST_DAY, FROM_PHONES, MAP_FILE, MY_MAP, RECORDS_DIR, RECORDS_MADE_UP, TIMEZONE, WAREHOUSE, Offline, Stop
 
 warnings.filterwarnings("ignore", category=dg.BetaWarning)
-os.environ.update(DUCKDB_PATH=str(DB_PATH), DBT_PROFILES_DIR=str(DBT_DIR), WAREHOUSE_DIR=str(WAREHOUSE))
+os.environ.update(DUCKDB_PATH=str(DB_PATH), DBT_PROFILES_DIR=str(DBT_DIR), WAREHOUSE_DIR=str(WAREHOUSE),
+                  RECORDS_MADE_UP=str(int(RECORDS_MADE_UP)))
 WAREHOUSE.mkdir(parents=True, exist_ok=True)
 
 DAILY = dg.DailyPartitionsDefinition(start_date=FIRST_DAY.isoformat(), timezone=TIMEZONE)
@@ -40,17 +41,21 @@ def span(context):
 
 
 def map_fingerprint():
-    return hashlib.sha256((RECORDS_DIR / "beds.csv").read_bytes()).hexdigest()
+    """Changes with the map, and with where its records come from."""
+    return RECORDS_DIR.name + " " + hashlib.sha256((RECORDS_DIR / "beds.csv").read_bytes()).hexdigest()
 
 
 @dg.asset(group_name="source")
 def site(context):
-    """The map with permanent bed IDs. Made-up records are written here too."""
+    """The map with permanent bed IDs. Records from phones, or made-up ones, are written here too."""
     if not MY_MAP and not MAP_FILE.exists():
         RECORDS_DIR.mkdir(parents=True, exist_ok=True)
         sample.draw_map()
     site_map.main()
-    if RECORDS_MADE_UP:
+    if FROM_PHONES:
+        with retrying(context):
+            phones.main()
+    elif RECORDS_MADE_UP:
         sample.main()
 
 
@@ -128,6 +133,8 @@ def missing_days(instance):
     tables = [*lake.DAILY, "weather"]
     known = {t: lake.known_days(t) for t in tables}
     left = [d for d in every if any(date.fromisoformat(d) not in known[t] for t in tables)]
+    if left and FROM_PHONES:
+        return every[0], every[-1]  # a phone without signal sends its reports later, so every day is read again
     if left:
         return left[0], left[-1]
     loaded = load.loaded_days(lake.DAILY)

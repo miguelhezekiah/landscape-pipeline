@@ -15,6 +15,7 @@ select
     b.zone_name,
     f.finding_id,
     f.bed_id,
+    f.tree_id,
     f.to_bed_id,
     f.priority,
     case f.priority when 'critical' then 1 when 'necessary' then 2 else 3 end as priority_rank,
@@ -36,6 +37,9 @@ select
             and n.found_at > r.done_at
             and n.found_at <= r.done_at + interval {{ var('stayed_fixed_days') }} day
     ) end as stayed_fixed,
+    f.note,
+    f.add_plant,
+    f.photo,
     coalesce(f.lat, b.lat) as lat,
     coalesce(f.lon, b.lon) as lon
 from {{ ref('stg_findings') }} f

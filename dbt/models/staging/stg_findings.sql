@@ -7,5 +7,8 @@ select
     lower(action) as action,
     cast(nullif(lat, '') as double) as lat,
     cast(nullif(lon, '') as double) as lon,
-    photo
+    nullif(tree_id, '') as tree_id,
+    nullif(note, '') as note,
+    nullif(add_plant, '') as add_plant,
+    nullif(photo, '') as photo
 from {{ source('raw', 'findings') }}

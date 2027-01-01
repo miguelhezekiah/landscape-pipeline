@@ -1,18 +1,22 @@
 -- One row per zone and month: effort, water, plants and cost against budget.
 with work as (
-    select date_trunc('month', done_at) as month, bed_id, labour_hours, 0.0 as litres, purchase_cost_idr,
+    select date_trunc('month', done_at) as month, b.zone_id, labour_hours, 0.0 as litres, purchase_cost_idr,
         case when action = 'add' then plants_bought + nursery_plants_used else 0 end as plants_added
-    from {{ ref('fct_findings') }}
+    from {{ ref('fct_findings') }} f
+    join {{ ref('dim_beds') }} b using (bed_id)
     where not is_open
     union all
-    select date_trunc('month', watered_at), bed_id, labour_hours, litres, 0, 0
-    from {{ ref('fct_waterings') }}
+    select date_trunc('month', watered_at), b.zone_id, labour_hours, litres, 0, 0
+    from {{ ref('fct_waterings') }} w
+    join {{ ref('dim_beds') }} b using (bed_id)
+    union all
+    select date_trunc('month', done_at), zone_id, labour_hours, litres, purchase_cost_idr, plants_bought + nursery_plants_used
+    from {{ ref('stg_work') }}
 ),
 by_zone as (
-    select cast(w.month as date) as month, b.zone_id, sum(w.labour_hours) as labour_hours, sum(w.litres) as litres,
+    select cast(w.month as date) as month, w.zone_id, sum(w.labour_hours) as labour_hours, sum(w.litres) as litres,
         sum(w.plants_added) as plants_added, sum(w.purchase_cost_idr) as purchase_cost_idr
     from work w
-    join {{ ref('dim_beds') }} b using (bed_id)
     group by all
 ),
 areas as (

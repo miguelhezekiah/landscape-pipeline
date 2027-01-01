@@ -31,6 +31,8 @@ fails, the old page is left as it was. Other ways to run it:
 
 | Command | What it does |
 | --- | --- |
+| `uv run run.py --site` | Opens the main site at http://localhost:8000, with findings from phones, and runs each new day by itself |
+| `uv run run.py --publish` | Puts the phone site online, behind its login |
 | `uv run run.py --ui` | Opens Dagster at http://localhost:3000, and runs each new day by itself while it is open. Ctrl+C stops it |
 | `uv run run.py --again 2026-12-20 2026-12-24` | Collects those days again, for example after a correction |
 | `uv run run.py --sample` | Uses the invented site when `.env` is set to your own map |
@@ -38,10 +40,10 @@ fails, the old page is left as it was. Other ways to run it:
 
 ## Design
 
-    field records ─┐
-    Open-Meteo ────┴─> data lake ────────┐
-                       (Parquet per day) ├─> raw tables ─> staging ─> facts and marts ─> landscape.html
-    QGIS map, budgets ───────────────────┘   (DuckDB)      (dbt, with tests)
+    phones ─> field records ─┐
+    Open-Meteo ──────────────┴─> data lake ────────┐
+                                 (Parquet per day) ├─> raw tables ─> staging ─> facts and marts ─> main site
+    QGIS map, budgets ─────────────────────────────┘   (DuckDB)      (dbt, with tests)
 
 [Dagster](https://dagster.io) runs these steps in order and remembers which days are done. It was chosen because it
 treats each table as something to keep up to date day by day, understands dbt, and runs without Docker.
@@ -118,6 +120,29 @@ To set it up, once the bucket exists:
 
 GitHub switches a schedule off after 60 days without any change to the repository. It can be switched on again there.
 
+## Phones
+
+The main site stays on one computer. In the field, a small phone site does the reporting: findings with an exact
+spot and photos, finished work, work without a finding, and who is on site. It is built from the same map, species, symbols and permanent IDs, so both always agree.
+
+    phone ─> Cloudflare Pages, behind a login ─> Supabase ─> this computer (reads, and adds new plants)
+
+- Reports are saved on the phone first and sent when there is signal.
+- On the main site, open findings appear within a minute or so. The Reports tab follows in the next daily run.
+- A phone without signal can send days later, so every run reads all days again.
+- A finding or a report can be changed later. Every change is a new record, so nothing is lost.
+- A plant that isn't in the list can be added on either site, and gets a permanent random ID.
+- Workers' names are shown live but never kept here: the pipeline only stores their codes. Emails are never read. The database key stays in `.env` and is never sent to a browser.
+- Older records that name beds and trees by code are matched by position. Any without a place are counted and left out.
+- Workers sign in with one team code and choose their name. Managers have their own code in the same box. Changing a code signs its people out (the team code: everyone).
+- To show it at `<company domain>/landscape`, the domain's Cloudflare account runs the Worker that `--publish` writes to `data/real/landscape-worker.js`.
+- Anyone who knows the code can report under any worker's name, but never as a manager.
+- `--publish` checks before and after that strangers only get the sign-in page. If not, it stops.
+
+To connect it, fill in `REPORT_SITE`, `SUPABASE_URL` and `SUPABASE_KEY` in `.env`. Make a separate secret key in Supabase
+for this, so it can be deleted without affecting the phone site. The database itself isn't part of this repository,
+only the update these features need: `phone/database.sql`.
+
 ## The map
 
 One page holds the daily work and the design: open findings by priority, beds, new planting, trees, buildings and shade.
@@ -125,13 +150,20 @@ One page holds the daily work and the design: open findings by priority, beds, n
 - **Draw** planting or buildings as rectangles (straight or angled), circles, rings, polygons or freehand. Type sizes
   in metres while drawing. **Cut a hole** works on any shape.
 - **Edit** with corner, radius and rotation handles, exact sizes, duplicate, mirror and join. Points snap to corners,
-  middles and edges. Beds from QGIS stay locked until you choose **Reshape this bed**, and your QGIS file never changes.
+  middles and edges. Beds from QGIS stay locked until you choose **Edit shape**, and your QGIS file never changes.
 - **Buildings** have a name, your own identifier, a height and a description.
+- **Planting status** is a layer on both sites. Each bed is planted, not planted (critical, necessary or note, darker is more
+  urgent) or not marked yet. Shift-click marks several beds at once. Every mark is kept, so progress can be followed.
 - **Trees** have one symbol per species, drawn at crown width. Place them singly, in a row or across an area.
 - **Shade** shows the shadow at any time, or hours of direct sun in a day, and which plants suit that light.
 
-Drawings are kept in the browser. **Save** downloads `design.geojson`, which opens in QGIS and here again. Put it in
-`data/real` to load it on a computer that has no drawings yet.
+Drawings are kept in the browser until you use one of these:
+
+- **Save** adds new beds, changed outlines and changed plants to your own map, `data/real/map.geojson`. The old map is kept in
+  `data/real/backups`. It works on `--site` only. To keep working in QGIS, load `data/real/beds-with-ids.geojson` from then on.
+  An older QGIS layer doesn't have the new beds, so exporting it over the map would remove them.
+- **Download GeoJSON** gives `design.geojson`, which opens in QGIS and here again. Put it in `data/real` to load it on a
+  computer that has no drawings yet.
 
 Shade uses the sun's position and each height. Crown width is estimated from height unless it was measured
 (`crown` in metres). It assumes clear sky, flat ground and dense crowns.
@@ -163,15 +195,14 @@ Files in `data/real` and the page made from them are ignored by Git, so a real s
 3. Optional: save the tree points as `data/real/trees.geojson`, with `species_id` and `height` in metres.
 4. Copy `.env.example` to `.env`, set `MY_MAP=1` and run `uv run run.py`. Then open `my-landscape.html`.
 
-Made-up findings are placed on your map until `data/real/findings.csv` exists. For real records, add
-`findings`, `reports`, `waterings` and `budgets` CSV files with the same columns as `data/sample`, and set your
-wage in `dbt/dbt_project.yml`. In `.env`, set `SITE_LAT` and `SITE_LON` for local weather.
+Made-up findings are placed on your map until phones are connected (see "Phones") or `data/real/findings.csv` exists.
+For records from files, add `findings`, `reports`, `waterings` and `budgets` CSV files with the same columns as
+`data/sample`. A `budgets.csv` in `data/real` also works together with phones. Set your wage in `dbt/dbt_project.yml`. In `.env`, set `SITE_LAT` and `SITE_LON` for local weather.
 
 ## Limits
 
 - The warehouse is a DuckDB file that is rebuilt from the lake where needed, not a shared cloud database.
-- Records come from CSV files. The live landscape website isn't connected yet.
-- A record added late for an earlier day is only picked up with `--again`. Another computer that already loaded that
+- With records from files, one added late for an earlier day is only picked up with `--again`. Another computer that already loaded that
   day keeps the old rows until its `.duckdb` file is deleted.
 - It can't tell a bed that was checked and fine from one nobody visited.
 - One flat wage is used for all labour.

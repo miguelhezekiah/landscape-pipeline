@@ -35,8 +35,12 @@ def load_days(table, start, end, everything=False):
     with reading(table, wanted) as files, duckdb.connect(str(DB_PATH)) as con:
         con.execute("create schema if not exists raw")
         con.execute("begin")
-        lake = "select * replace (cast(day as date) as day), now() as loaded_at from read_parquet(?, hive_partitioning = true)"
+        lake = "select * replace (cast(day as date) as day), now() as loaded_at from read_parquet(?, hive_partitioning = true, union_by_name = true)"
         con.execute(f"create table if not exists raw.{table} as {lake} limit 0", [files])
+        have = {c[0] for c in con.execute(f"describe raw.{table}").fetchall()}
+        for column, kind, *_ in con.execute(f"describe {lake}", [files]).fetchall():
+            if column not in have:  # a column that was added later
+                con.execute(f'alter table raw.{table} add column "{column}" {kind}')
         con.execute(f"delete from raw.{table} where day in (select unnest(?))", [wanted])
         con.execute(f"insert into raw.{table} by name {lake}", [files])
         rows = con.execute(f"select count(*) from raw.{table} where day in (select unnest(?))", [wanted]).fetchone()[0]
@@ -60,7 +64,7 @@ def load_reference():
             con.execute(f"create or replace table raw.{table} as select *, now() as loaded_at "
                         "from read_csv(?, header = true, all_varchar = true)", [str(path)])
             counts[table] = con.execute(f"select count(*) from raw.{table}").fetchone()[0]
-            if not counts[table]:
+            if not counts[table] and table != "budgets":
                 raise Stop(f"{table} is empty, nothing was loaded")
         con.execute("commit")
     return counts

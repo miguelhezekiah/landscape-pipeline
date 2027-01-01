@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 
 from .config import Stop, TREFLE_FILE
-from .species import SPECIES
+from .species import everything
 
 API = "https://trefle.io/api/v1"
 
@@ -66,23 +66,40 @@ def plain(name):
     return [w for w in str(name or "").replace("×", " ").split() if w[0] not in "'\""][:2]
 
 
+def look_up(s, key):
+    """What Trefle knows about one plant, or None."""
+    for name in dict.fromkeys(" ".join(plain(n)) for n in (s.get("also"), s["latin"]) if len(plain(n)) == 2):
+        hits = get("species/search", key, q=name) or []
+        time.sleep(1.1)  # free accounts may ask 60 times a minute
+        hit = next((h for h in hits if " ".join(plain(h.get("scientific_name"))).lower() == name.lower()), None)
+        record = get(f"species/{hit['id']}", key) if hit else None
+        if hit:
+            time.sleep(1.1)
+        if record:
+            return {"facts": facts(record), "url": "https://trefle.io"}
+    return None
+
+
+def add(s):
+    """Look up one new plant and keep the answer."""
+    found = look_up(s, os.getenv("TREFLE_TOKEN", "")) if os.getenv("TREFLE_TOKEN") else None
+    if found:
+        have = json.loads(TREFLE_FILE.read_text(encoding="utf-8")) if TREFLE_FILE.exists() else {}
+        TREFLE_FILE.write_text(json.dumps(have | {s["id"]: found}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return found
+
+
 def main():
     key = os.getenv("TREFLE_TOKEN", "")
     if not key:
         raise Stop("No Trefle token found. Add a line TREFLE_TOKEN=your-token to the .env file in this folder.")
     found, missing = {}, []
-    for s in SPECIES:
-        for name in dict.fromkeys(" ".join(plain(n)) for n in (s.get("also"), s["latin"]) if len(plain(n)) == 2):
-            hits = get("species/search", key, q=name) or []
-            time.sleep(1.1)  # free accounts may ask 60 times a minute
-            hit = next((h for h in hits if " ".join(plain(h.get("scientific_name"))).lower() == name.lower()), None)
-            if hit:
-                record = get(f"species/{hit['id']}", key)
-                time.sleep(1.1)
-                if record:
-                    found[s["id"]] = {"facts": facts(record), "url": "https://trefle.io"}
-                    break
-        if s["id"] not in found:
+    plants = everything()
+    for s in plants:
+        facts_found = look_up(s, key)
+        if facts_found:
+            found[s["id"]] = facts_found
+        else:
             missing.append(s["latin"])
     TREFLE_FILE.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"  trefle: {len(found)} of {len(SPECIES)} species found" + (f". Not found: {', '.join(missing)}" if missing else ""))
+    print(f"  trefle: {len(found)} of {len(plants)} species found" + (f". Not found: {', '.join(missing)}" if missing else ""))
