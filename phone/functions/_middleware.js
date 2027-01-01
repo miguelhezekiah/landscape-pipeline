@@ -111,18 +111,27 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <title>Landscape</title><link rel="icon" href="BASE/assets/icon-192.png"><link rel="apple-touch-icon" href="BASE/assets/icon-192.png"><link rel="stylesheet" href="BASE/assets/app.css"></head>
 <body class="signin"><main><h1 id="title">Landscape</h1><p id="about" class="soft">Enter your code. You only do this once on this phone.</p>
 <form id="form"><input id="code" type="password" aria-label="Code" placeholder="Code" autocomplete="current-password" autocapitalize="none" required><button id="go" class="main wide">Continue</button></form>
-<div id="people"></div><p id="message" class="bad" role="alert">MESSAGE</p><a id="manager" href="BASE/manager" SPARE>Manager login</a></main>
+<div id="people"></div><p id="message" class="bad" role="alert">MESSAGE</p><a id="manager" href="BASE/manager" SPARE>Manager login</a>
+<div class="seg" role="group" aria-label="Language / Bahasa"><button type="button" data-lang="en">English</button><button type="button" data-lang="id">Indonesia</button></div></main>
 <script>
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id), LANG_AT = ('BASE/' === '/' ? '' : 'landscape:') + 'lang'; // the same choice as inside the site
+let lang; try { lang = localStorage.getItem(LANG_AT); } catch { /* the phone's language */ } if (lang !== 'id' && lang !== 'en') lang = /^(id|in)\\b/i.test(navigator.language) ? 'id' : 'en';
+const WORDS = { 'Landscape': 'Lanskap', 'Enter your code. You only do this once on this phone.': 'Masukkan kode Anda. Cukup sekali di HP ini.', 'Code': 'Kode', 'Continue': 'Lanjut', 'Manager login': 'Masuk untuk manajer', 'Who are you?': 'Siapa Anda?',
+  'Your reports are saved under this name. Not on the list? Ask your manager to add you.': 'Laporan Anda disimpan dengan nama ini. Tidak ada di daftar? Minta manajer menambahkan Anda.', 'No names yet. Ask your manager to add you on the Team page.': 'Belum ada nama. Minta manajer menambahkan Anda di halaman Tim.',
+  'That didn\u2019t work. Try again.': 'Tidak berhasil. Coba lagi.', 'No signal. Try again when you have signal.': 'Tidak ada sinyal. Coba lagi saat ada sinyal.', 'The manager login isn\u2019t set up yet.': 'Masuk untuk manajer belum disiapkan.', 'The team code isn\u2019t set up yet.': 'Kode tim belum disiapkan.',
+  'Sign-in isn\u2019t working right now. Try again later.': 'Sedang tidak bisa masuk. Coba lagi nanti.', 'Too many tries. Wait 15 minutes.': 'Terlalu banyak percobaan. Tunggu 15 menit.', 'That code isn\u2019t right. Ask your manager.': 'Kode itu salah. Tanyakan ke manajer.', 'That name isn\u2019t on the list anymore.': 'Nama itu sudah tidak ada di daftar.' };
+const tr = (t) => lang === 'id' && WORDS[t] || t;
+document.documentElement.lang = lang; document.title = tr(document.title); for (const k of ['title', 'about', 'go', 'message', 'manager']) $(k).textContent = tr($(k).textContent); $('code').placeholder = tr('Code'); $('code').setAttribute('aria-label', tr('Code'));
+for (const b of document.querySelectorAll('[data-lang]')) { b.setAttribute('aria-pressed', b.dataset.lang === lang); b.onclick = () => { try { localStorage.setItem(LANG_AT, b.dataset.lang); } catch { /* only this page */ } location.reload(); }; }
 async function ask(body) {
   $('message').textContent = ''; for (const b of document.querySelectorAll('button')) b.disabled = true;
-  try { const r = await fetch('BASE/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json(); if (j.ok) return j; $('message').textContent = j.message || 'That didn\\u2019t work. Try again.'; }
-  catch { $('message').textContent = 'No signal. Try again when you have signal.'; } finally { for (const b of document.querySelectorAll('button')) b.disabled = false; }
+  try { const r = await fetch('BASE/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), j = await r.json(); if (j.ok) return j; $('message').textContent = tr(j.message || 'That didn\\u2019t work. Try again.'); }
+  catch { $('message').textContent = tr('No signal. Try again when you have signal.'); } finally { for (const b of document.querySelectorAll('button')) b.disabled = false; }
 }
 $('form').onsubmit = async (e) => {
   e.preventDefault(); const code = $('code').value, j = await ask({ code }); if (!j) return;
   if (j.manager && j.people.length === 1) { if (await ask({ code, who: j.people[0].k })) location.replace('BASE/'); return; }
-  $('form').hidden = $('manager').hidden = true; $('title').textContent = 'Who are you?'; $('about').textContent = j.people.length ? 'Your reports are saved under this name. Not on the list? Ask your manager to add you.' : 'No names yet. Ask your manager to add you on the Team page.';
+  $('form').hidden = $('manager').hidden = true; $('title').textContent = tr('Who are you?'); $('about').textContent = tr(j.people.length ? 'Your reports are saved under this name. Not on the list? Ask your manager to add you.' : 'No names yet. Ask your manager to add you on the Team page.');
   $('people').replaceChildren(...j.people.map((x) => { const b = document.createElement('button'); b.textContent = x.n; b.onclick = async () => { if (await ask({ code, who: x.k })) location.replace('BASE/'); }; return b; }));
 };
 </script></body></html>`;

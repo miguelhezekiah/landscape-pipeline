@@ -47,6 +47,7 @@ def map_data():
         "work": map_view.WORK,
         "shapes": map_view.SHAPES,
         "trees": trees,
+        "buildings": optional(MAP_DIR / "buildings.geojson"),
     }
 
 
@@ -70,7 +71,7 @@ def main():
         "<!--REPORTS-->": report["html"], "<!--NOTE-->": escape(note), "<!--PERIOD-->": escape(report["period"]),
         "/*CSS*/": (WEB / "app.css").read_text(encoding="utf-8"),
         "/*CLIP*/": (WEB / "vendor" / "polygon-clipping.umd.min.js").read_text(encoding="utf-8"),
-        "/*JS*/": "".join((WEB / f).read_text(encoding="utf-8") for f in ("map.js", "app.js")),
+        "/*JS*/": "".join((WEB / f).read_text(encoding="utf-8") for f in ("lang.js", "map.js", "app.js")),
         "/*DATA*/": json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"),
     }.items():
         page = page.replace(mark, text, 1)

@@ -106,8 +106,10 @@ class Places:
     def __init__(self):
         self.beds = read_beds()
         self.by_id = {b["bed_id"]: b for b in self.beds}
-        path = MAP_DIR / "trees.geojson"
-        features = json.loads(path.read_text(encoding="utf-8"))["features"] if path.exists() else []
+        features = []
+        for name in ("trees-removed.geojson", "trees.geojson"):  # reports about a tree that is gone keep their place
+            path = MAP_DIR / name
+            features += json.loads(path.read_text(encoding="utf-8"))["features"] if path.exists() else []
         self.trees = {f["properties"]["uid"]: f["geometry"]["coordinates"][:2] for f in features if f["properties"].get("uid")}
         self.species = {f["properties"].get("uid"): f["properties"].get("species_la") for f in features}
         self.zone = {f["properties"].get("uid"): (f["properties"].get("zone_name") or "").lower() for f in features}

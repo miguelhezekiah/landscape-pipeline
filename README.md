@@ -159,8 +159,10 @@ One page holds the daily work and the design: open findings by priority, beds, n
 
 Drawings are kept in the browser until you use one of these:
 
-- **Save** adds new beds, changed outlines and changed plants to your own map, `data/real/map.geojson`. The old map is kept in
-  `data/real/backups`. It works on `--site` only. To keep working in QGIS, load `data/real/beds-with-ids.geojson` from then on.
+- **English | Indonesia** at the top changes the language. On phones it is on the sign-in page, and under the status at the top right.
+  The first time, the site follows the language of the device. All Indonesian texts are in `pipeline/web/lang.js`.
+- **Save** puts new beds, changed outlines, changed plants, trees and buildings in your own map: `map.geojson`, `trees.geojson` and
+  `buildings.geojson` in `data/real`. The old files are kept in `data/real/backups`. It works on `--site` only. To keep working in QGIS, load `data/real/beds-with-ids.geojson` from then on.
   An older QGIS layer doesn't have the new beds, so exporting it over the map would remove them.
 - **Download GeoJSON** gives `design.geojson`, which opens in QGIS and here again. Put it in `data/real` to load it on a
   computer that has no drawings yet.

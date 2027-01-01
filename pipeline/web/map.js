@@ -4,9 +4,9 @@ const D = window.DATA || JSON.parse(document.getElementById('data').textContent)
 const [LON0, LAT0] = D.origin, KX = 111320 * Math.cos(LAT0 * Math.PI / 180), KY = 110574, NS = 'http://www.w3.org/2000/svg', rad = Math.PI / 180;
 const toXY = (lon, lat) => [(lon - LON0) * KX, (LAT0 - lat) * KY], toLL = (p) => [+(LON0 + p[0] / KX).toFixed(7), +(LAT0 - p[1] / KY).toFixed(7)];
 const el = (tag, attrs = {}, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; return n; };
-const h = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
+const h = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.map(tr)); return n; };
 const button = (text, fn, cls) => { const b = h('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
-const copy = (o) => JSON.parse(JSON.stringify(o)), clean = (v) => String(v ?? '').trim().toLowerCase(), r2 = (v) => +v.toFixed(2), m = (v) => (+v).toFixed(1);
+const copy = (o) => JSON.parse(JSON.stringify(o)), clean = (v) => String(v ?? '').trim().toLowerCase(), r2 = (v) => +v.toFixed(2), m = (v) => dec(v);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (v) => '23456789abcdefghjkmnpqrstvwxyz'[v % 30]).join('');
 
@@ -26,7 +26,7 @@ let plant = PLANTS[0], tree = TREES[0], treeHeight = tree.start_height || 5, tre
 const show = { plan: true, beds: true, areas: true, buildings: true, trees: true, pins: true }, lock = { areas: false, buildings: false, trees: false }, hidden = new Set();
 const KEY = 'planner-' + D.name, LIST = { area: 'areas', building: 'buildings', tree: 'trees' };
 const upgrade = (s) => { s = { ...fresh(), ...s }; for (const o of [...s.areas, ...s.buildings]) if (o.ring) { o.polys = [[o.ring]]; delete o.ring; } return s; };
-let sayTimer; const say = (t, stay) => { $('msg').textContent = t; clearTimeout(sayTimer); if (t && !stay) sayTimer = setTimeout(() => { $('msg').textContent = ''; }, 7000); };
+let sayTimer; const say = (t, stay) => { $('msg').textContent = tr(t); clearTimeout(sayTimer); if (t && !stay) sayTimer = setTimeout(() => { $('msg').textContent = ''; }, 7000); };
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* Save still works */ } };
 const remember = (snapshot) => { past.push(snapshot); if (past.length > 80) past.shift(); future = []; };
 function commit(fn, keepPanel) { remember(JSON.stringify(state)); fn(); store(); render(keepPanel); }
@@ -153,9 +153,11 @@ const svg = $('map'); let view = [...BOX];
 if (D.plan) { const [[s, w], [n, e]] = D.plan.bounds, a = toXY(w, n), b = toXY(e, s); $('g-plan').append(el('image', { href: D.plan.href, x: a[0], y: a[1], width: b[0] - a[0], height: b[1] - a[1], preserveAspectRatio: 'none', opacity: D.plan.opacity })); }
 const unit = () => { const r = svg.getBoundingClientRect(); return Math.max(view[2] / (r.width || 1), view[3] / (r.height || 1)); }; // metres per screen pixel
 const placed = (f) => ({ ...f, xy: f.lat != null ? toXY(f.lon, f.lat) : middle(BED.get(f.bed_id).polys) }), FIND = D.findings.map(placed);
+// Names that would lie over each other wait until you zoom in. The largest building goes first.
+function spreadLabels(k) { const put = []; for (const n of $('g-labels').children) { const w = n.textContent.length * 3.6 * k, x = +n.getAttribute('x'), y = +n.getAttribute('y'), hit = put.some((q) => Math.abs(x - q[0]) < w + q[2] && Math.abs(y - q[1]) < 16 * k); n.style.display = hit ? 'none' : ''; if (!hit) put.push([x, y, w]); } }
 function applyView() {
   svg.setAttribute('viewBox', view.join(' ')); const k = unit(); $$('#defs pattern').forEach((p) => p.setAttribute('patternTransform', `scale(${k * .8})`));
-  $$('#g-pins path').forEach((n) => n.setAttribute('transform', `translate(${n.dataset.x} ${n.dataset.y}) scale(${k})`)); $('g-labels').setAttribute('font-size', k * 13);
+  $$('#g-pins path').forEach((n) => n.setAttribute('transform', `translate(${n.dataset.x} ${n.dataset.y}) scale(${k})`)); $('g-labels').setAttribute('font-size', k * 13); spreadLabels(k);
   const len = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((v) => v / k > 60) || 1000; $('scale').firstChild.style.width = len / k + 'px'; $('scale').firstChild.textContent = len + ' m'; renderHandles(); drawDraft();
 }
 function zoom(f, p = [view[0] + view[2] / 2, view[1] + view[3] / 2]) { const w = Math.min(BOX[2] * 3, Math.max(4, view[2] * f)); f = w / view[2]; view = [p[0] - (p[0] - view[0]) * f, p[1] - (p[1] - view[1]) * f, w, view[3] * f]; applyView(); }
@@ -169,19 +171,25 @@ function renderShapes() {
   $('g-areas').replaceChildren(...(show.areas ? state.areas.map((a) => el('path', { class: cls('area', a.id), d: pathOf(a.polys), 'fill-rule': 'evenodd', fill: fillOf(a.plant) })) : []));
   $('g-build').replaceChildren(...(show.buildings ? state.buildings.map((b) => el('path', { class: cls('build', b.id), d: pathOf(b.polys), 'fill-rule': 'evenodd' })) : []));
   $('g-trees').replaceChildren(...(show.trees ? state.trees.flatMap((t) => [treeNode(t), ...(isSel(t.id) ? [el('circle', { class: 'halo', cx: t.x, cy: t.y, r: crownOf(t) })] : [])]) : []));
-  $('g-labels').replaceChildren(...(show.buildings ? state.buildings.filter((b) => b.name || b.code).map((b) => { const c = middle(b.polys); return el('text', { x: c[0], y: boxOf(b.polys)[3], dy: '1.7em' }, [b.name, b.code].filter(Boolean).join(' · ')); }) : []));
+  $('g-labels').replaceChildren(...(show.buildings ? state.buildings.filter((b) => b.name || b.code).sort((a, b) => areaOf(b.polys) - areaOf(a.polys)).map((b) => { const c = middle(b.polys); return el('text', { x: c[0], y: boxOf(b.polys)[3], dy: '1.7em' }, b.name || b.code); }) : [])); spreadLabels(unit());
 }
 function renderBeds() { const on = planting; $('mapbox').classList.toggle('planting', on); $('g-beds').replaceChildren(...(show.beds ? bedOrder.map((b) => el('path', { class: 'bed' + (on ? ' ps-' + statusOf(b.id) : '') + (isSel(b.id) ? ' sel' : ''), d: pathOf(bedPolys(b)), 'fill-rule': 'evenodd', ...(on ? {} : { fill: fillOf(bedPlant(b)), 'fill-opacity': .9 }) })) : [])); renderPlantingKey(); }
 function renderPins() { $('g-pins').replaceChildren(...(show.pins ? [...FIND].reverse().filter((f) => f.xy && !hidden.has(f.priority)).map((f) => el('path', { class: `pin ${f.priority}-c`, d: D.shapes[f.priority], 'data-x': f.xy[0], 'data-y': f.xy[1] })) : [])); }
 
+// ---- shapes from a file
+const ringsOf = (f) => (f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [f.geometry.coordinates]).map((poly) => poly.map((r) => r.slice(0, -1).map((p) => toXY(p[0], p[1]).map(r2))));
+const formOf = (p) => { try { const f = JSON.parse(p.form); return { form: { ...f, c: toXY(...f.c).map(r2) } }; } catch { return {}; } };
+const buildingsOf = (features) => (features || []).map((f) => ({ id: f.properties.uid || uid(), polys: ringsOf(f), ...formOf(f.properties), height: +f.properties.height || 4, name: f.properties.name || '', code: f.properties.identifier || '', note: f.properties.description || '' }));
+
 // ---- planting status: one mark per bed, {status: planted | not_planted, priority}. A bed without one isn't marked yet.
+if (ID) for (const list of [D.priorities, D.work || {}]) for (const k in list) list[k] = list === D.priorities ? tr(list[k]) : WORK_ID[list[k]] || list[k];
 let PLANTING = D.planting || {}, planting = false;
 const STATUS = { critical: 'Not planted: critical', necessary: 'Not planted: necessary', note: 'Not planted: note', planted: 'Planted', unmarked: 'Not marked yet' };
 const statusOf = (id) => { const s = PLANTING[id]; return s?.status === 'planted' ? 'planted' : s?.status === 'not_planted' ? (s.priority in D.priorities ? s.priority : 'necessary') : 'unmarked'; };
 function renderPlantingKey() {
   let box = $('plantkey'); if (!box) { box = h('div', ''); box.id = 'plantkey'; $('mapbox').append(box); } box.hidden = !planting; if (!planting) return;
   const n = {}, area = {}; for (const b of D.beds) { const s = statusOf(b.id); n[s] = (n[s] || 0) + 1; area[s] = (area[s] || 0) + b.area; }
-  box.replaceChildren(h('b', '', 'Planting status'), ...Object.entries(STATUS).map(([k, t]) => { const i = h('i', 'ps-' + k); return h('span', '', i, h('span', '', t), h('span', 'soft', n[k] ? `${n[k]} ${n[k] === 1 ? 'bed' : 'beds'}` : '–', n[k] ? h('span', 'area', ` · ${Math.round(area[k]).toLocaleString('en')} m²`) : '')); }), h('p', 'soft', 'Click or tap a bed to mark it.'));
+  box.replaceChildren(h('b', '', 'Planting status'), ...Object.entries(STATUS).map(([k, t]) => { const i = h('i', 'ps-' + k); return h('span', '', i, h('span', '', t), h('span', 'soft', n[k] ? `${n[k]} ${n[k] === 1 ? 'bed' : 'beds'}` : '–', n[k] ? h('span', 'area', ` · ${count(area[k])} m²`) : '')); }), h('p', 'soft', 'Click or tap a bed to mark it.'));
 }
 // The buttons that mark one or more beds. `mark(status, priority)` saves it.
 function plantingBox(ids, mark) {
@@ -194,7 +202,7 @@ function plantingBox(ids, mark) {
 // ---- small parts used by both sites
 const key = (p) => { const s = el('svg', { class: 'key', viewBox: '-10 -10 20 20', role: 'img', 'aria-label': D.priorities[p] }); s.append(el('path', { class: p + '-c', d: D.shapes[p] })); return s; };
 const named = (n) => { const s = NAMES.get(clean(n)); return s ? nameOf(s) : String(n); }, ACTION = { repair: 'Repair', clean: 'Clean', add: 'Add plants', prune: 'Prune', move: 'Move' };
-const seg = (label, items, value, fn) => { const d = h('div', 'seg', ...items.map(([v, t]) => { const b = button(t, () => fn(v)); b.setAttribute('aria-pressed', v === value); return b; })); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); return d; };
+const seg = (label, items, value, fn) => { const d = h('div', 'seg', ...items.map(([v, t]) => { const b = button(t, () => fn(v)); b.setAttribute('aria-pressed', v === value); return b; })); d.setAttribute('role', 'group'); d.setAttribute('aria-label', tr(label)); return d; };
 const foundText = (f) => { const n = Math.round(f.days_open); return n < 1 ? 'Found today' : `Found ${f.found_at}, open ${n} ${n === 1 ? 'day' : 'days'}`; };
 const goNear = ([x, y]) => goTo([[[[x - 6, y - 6], [x + 6, y - 6], [x + 6, y + 6], [x - 6, y + 6]]]]);
 
@@ -208,9 +216,9 @@ const KINDS = [['shrubs', 'Shrub'], ['flowers', 'Flowers'], ['groundcover', 'Gro
 function plantForm(name, start, done) {
   const box = h('div', 'newplant'), latin = h('input'), local = h('input'), note = h('p', 'bad'); let kind = start, color = COLORS[Math.floor(Math.random() * COLORS.length)];
   latin.maxLength = local.maxLength = 80; latin.autocapitalize = 'sentences'; latin.value = ''; local.value = name; const pick = h('div', 'chips'), paints = h('div', 'chips');
-  const paint = () => { pick.replaceChildren(...KINDS.map(([k, t]) => { const b = button(t, () => { kind = k; paint(); }); b.setAttribute('aria-pressed', k === kind); return b; })); paints.replaceChildren(...COLORS.map((c, i) => { const b = button('', () => { color = c; paint(); }, 'paint'); b.style.background = c; b.setAttribute('aria-label', 'Colour ' + (i + 1)); b.setAttribute('aria-pressed', c === color); return b; })); }; paint();
+  const paint = () => { pick.replaceChildren(...KINDS.map(([k, t]) => { const b = button(t, () => { kind = k; paint(); }); b.setAttribute('aria-pressed', k === kind); return b; })); paints.replaceChildren(...COLORS.map((c, i) => { const b = button('', () => { color = c; paint(); }, 'paint'); b.style.background = c; b.setAttribute('aria-label', tr('Colour ' + (i + 1))); b.setAttribute('aria-pressed', c === color); return b; })); }; paint();
   box.append(h('label', 'field', 'Local name', local), h('label', 'field', 'Latin name, if you know it', latin), h('div', 'field', 'Kind', pick), h('div', 'field', 'Colour on the map', paints), note, button('Add this plant', () => {
-    const l = latin.value.trim(), o = local.value.trim(); if (!l && !o) { note.textContent = 'Fill in at least one name.'; return; } const known = NAMES.get(clean(l)) || NAMES.get(clean(o)); if (known) return done(known, false);
+    const l = latin.value.trim(), o = local.value.trim(); if (!l && !o) { note.textContent = tr('Fill in at least one name.'); return; } const known = NAMES.get(clean(l)) || NAMES.get(clean(o)); if (known) return done(known, false);
     const id = 'x' + Array.from(crypto.getRandomValues(new Uint8Array(11)), (v) => 'abcdefghjkmnpqrstvwxyz23456789'[v % 30]).join(''), tree = kind === 'round' || kind === 'cone';
     done({ id, latin: l || o, local: l ? o : '', color, ...(tree ? { kind: 'tree', shape: kind, crown_ratio: kind === 'round' ? .6 : .35, crown_base: .35, start_height: 4 } : { kind: 'plant', cover: kind, motif: { shrubs: 'globe', flowers: 'star', groundcover: 'pea', lawn: 'blade' }[kind] }) }, true);
   }, 'main'));

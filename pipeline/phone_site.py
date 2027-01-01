@@ -47,7 +47,7 @@ def build():
     (site / "data" / "site.js").write_text("window.DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     read = lambda path: path.read_text(encoding="utf-8")
     (site / "assets" / "app.css").write_text(read(WEB / "app.css") + read(SOURCE / "phone.css"), encoding="utf-8")
-    (site / "assets" / "app.js").write_text(read(WEB / "map.js") + read(SOURCE / "phone.js"), encoding="utf-8")
+    (site / "assets" / "app.js").write_text(read(WEB / "lang.js") + read(WEB / "map.js") + read(SOURCE / "phone.js"), encoding="utf-8")
     worker = site / "sw.js"  # a new name each time, so phones fetch the new files
     worker.write_text(read(worker).replace("BUILD", f"{datetime.now():%Y%m%d-%H%M%S}"), encoding="utf-8")
     print(f"  built {OUT.relative_to(ROOT)}")

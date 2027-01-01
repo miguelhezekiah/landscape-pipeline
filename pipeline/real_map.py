@@ -1,7 +1,7 @@
-"""Save beds drawn on the main site into your own map.
+"""Save beds, trees and buildings drawn on the main site into your own map.
 
-Only data/real/map.geojson changes, never a QGIS file. The map as it was is kept in data/real/backups first. If anything
-goes wrong, both the map and the list of IDs are put back.
+Only files in data/real change, never a QGIS file. Each one is copied to data/real/backups first, and if anything goes
+wrong, all of them are put back.
 """
 import json
 import math
@@ -12,7 +12,8 @@ from . import identity, species
 from .config import MAP_DIR, MAP_FILE, Stop
 from .site_map import COLUMNS, read_beds
 
-BACKUPS = MAP_DIR / "backups"
+BACKUPS, TREES, BUILDINGS = MAP_DIR / "backups", MAP_DIR / "trees.geojson", MAP_DIR / "buildings.geojson"
+REMOVED = MAP_DIR / "trees-removed.geojson"  # so old reports about them keep their place
 
 
 def outline(polys, box):
@@ -54,8 +55,63 @@ def put_plant(props, plant_id, sample):
             props[column] = value
 
 
+def features_in(path):
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"type": "FeatureCollection", "features": []}
+
+
+def change_trees(asked, box):
+    """asked: {"put": [{id, at, species, height, crown, zone}], "remove": [ids]}. Columns the site doesn't know stay as they are."""
+    layer, removed = features_in(TREES), features_in(REMOVED)
+    here = {f["properties"].get("uid"): f for f in layer["features"]}
+    for tree in asked.get("put", []):
+        uid = str(tree["id"])
+        lon, lat = (round(float(v), 7) for v in tree["at"])
+        if not (box[0] - .01 <= lon <= box[2] + .01 and box[1] - .01 <= lat <= box[3] + .01):
+            raise Stop("One tree is more than a kilometre from the site.")
+        height, crown = float(tree["height"]), tree.get("crown")
+        if not 0 < height <= 90 or crown is not None and not 0 < float(crown) < 60:
+            raise Stop("One tree has an impossible height or crown.")
+        feature = here.get(uid)
+        if not feature:
+            if not re.fullmatch(f"[{identity.ALPHABET}]{{10}}", uid):
+                raise Stop("One tree has no proper ID. Reload the page.")
+            feature = here[uid] = {"type": "Feature", "properties": {"uid": uid}, "geometry": None}
+            layer["features"].append(feature)
+        props = feature["properties"]
+        feature["geometry"] = {"type": "Point", "coordinates": [lon, lat]}
+        kind = next((s for s in species.everything() if s["id"] == tree.get("species") and s["kind"] == "tree"), None)
+        if kind and props.get("species_id") != kind["id"]:
+            props |= {"species_id": kind["id"], "species_la": kind["latin"], "species_lo": kind["local"]}
+        props["height"] = height
+        if crown is not None or "crown" in props:
+            props["crown"] = crown and float(crown)
+        if tree.get("zone"):
+            props["zone_name"] = str(tree["zone"])[:60]
+    gone = {str(uid) for uid in asked.get("remove", [])} & set(here)
+    known = {f["properties"]["uid"] for f in removed["features"]}
+    removed["features"] += [here[uid] for uid in sorted(gone - known)]
+    layer["features"] = [f for f in layer["features"] if f["properties"].get("uid") not in gone]
+    return {TREES: layer} | ({REMOVED: removed} if gone else {})
+
+
+def all_buildings(asked, box):
+    """The whole list replaces the old one: [{id, polys, name, code, note, height, form?}]."""
+    out = []
+    for b in asked:
+        height, text = float(b["height"]), lambda k, n: str(b.get(k) or "")[:n]
+        if not 0 < height < 200:
+            raise Stop("One building has an impossible height.")
+        props = {"layer": "building", "uid": text("id", 20), "name": text("name", 200), "identifier": text("code", 100), "description": text("note", 2000), "height": height}
+        if b.get("form"):
+            props["form"] = json.dumps(json.loads(text("form", 2000)))
+        out.append({"type": "Feature", "properties": props, "geometry": outline(b["polys"], box)})
+    return {BUILDINGS: {"type": "FeatureCollection", "features": out}}
+
+
 def save(asked):
-    """asked: {"add": [{id, polys, plant, zone}], "change": [{id, polys?, plant?}]}, outlines in degrees. Returns the IDs of new beds."""
+    """asked: {"add": [{id, polys, plant, zone}], "change": [{id, polys?, plant?}], "trees"?, "buildings"?}, in degrees.
+
+    Returns the IDs of new beds."""
     before, ids_before = MAP_FILE.read_bytes(), identity.REGISTRY.read_bytes() if identity.REGISTRY.exists() else None
     layer = json.loads(before)
     beds = read_beds()
@@ -115,18 +171,32 @@ def save(asked):
         zones.setdefault(zone, (zone_id, feature))
         added.append(uid)
 
+    files = {MAP_FILE: layer} if asked.get("add") or asked.get("change") else {}
+    if asked.get("trees"):
+        files |= change_trees(asked["trees"], box)
+    if asked.get("buildings") is not None:
+        files |= all_buildings(asked["buildings"], box)
+    was = {path: path.read_bytes() if path.exists() else None for path in files} | {identity.REGISTRY: ids_before}
+    if MAP_FILE in files:
+        was[MAP_FILE] = before
     BACKUPS.mkdir(exist_ok=True)
-    (BACKUPS / f"map-{datetime.now():%Y%m%d-%H%M%S-%f}.geojson").write_bytes(before)
-    fresh = MAP_FILE.with_suffix(".new")
-    fresh.write_text(json.dumps(layer, ensure_ascii=False), encoding="utf-8")
-    fresh.replace(MAP_FILE)
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S-%f}"
+    for path, old in was.items():
+        if path in files and old is not None:
+            (BACKUPS / f"{path.stem}-{stamp}.geojson").write_bytes(old)
     try:
-        if {b["bed_id"] for b in read_beds()} != set(here):
+        for path, content in files.items():
+            fresh = path.with_suffix(".new")
+            fresh.write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+            fresh.replace(path)
+        if MAP_FILE in files and {b["bed_id"] for b in read_beds()} != set(here):
             raise Stop("The new map didn't keep every bed.")
     except BaseException:
-        MAP_FILE.write_bytes(before)
-        if ids_before is not None:
-            identity.REGISTRY.write_bytes(ids_before)
+        for path, old in was.items():
+            if old is not None:
+                path.write_bytes(old)
+            elif path in files:
+                path.unlink(missing_ok=True)
         read_beds()  # also puts beds-with-ids.geojson back
         raise
     return added
